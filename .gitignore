@@ -1,4 +1,30 @@
+# dependencies
 node_modules/
-.env
+
+# build output
 dist/
 build/
+*.tsbuildinfo
+.tmp/
+
+# env
+.env
+.env.*
+!.env.example
+
+# logs
+logs/
+*.log
+npm-debug.log*
+
+# editor / OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# misc
+coverage/
+.eslintcache
