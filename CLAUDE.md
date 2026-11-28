@@ -50,6 +50,12 @@ Three workspaces, all ESM (`"type": "module"`):
 - One flat ESLint config lives at the root (`eslint.config.js`): Node globals for server/shared, React hooks and react-refresh rules for client. react-refresh is off for `client/src/components/ui/**`. `eslint-config-prettier` comes last.
 - Prettier settings: single quotes, semicolons, trailing commas, 100-char lines, LF line endings, and Tailwind class sorting (which also covers classes inside `cn`/`cva` calls).
 
+## Live Docs (Context7)
+
+- Before writing code that uses Express, Mongoose, React, Prisma or any other third-party library or framework, pull its current docs through Context7 first (resolve the library ID, then fetch the docs for the topic at hand).
+- Do not rely on training data for API signatures, config options or version-specific behavior. Match the docs to the versions in the relevant `package.json`. This repo runs on recent majors (Express 5, React 19, Vite 8, Tailwind v4, ESLint 10, TS 6), where older patterns often break.
+- If Context7 has no entry for a library, say so before proceeding, and state that the code that follows is based on training data.
+
 ## Doc Convention
 
 - Project documentation lives in `docs/` as Markdown files with kebab-case names.
