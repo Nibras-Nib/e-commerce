@@ -1,5 +1,7 @@
 # JEWELT.shop UI
 
+> **Before building or editing any frontend UI, load the `frontend-design` skill** (`frontend-design:frontend-design`) and follow it alongside this doc. This covers new screens, restyles and component changes. Design decisions it leads to (tokens, type roles, layouts) are recorded here.
+
 The UI is built with **shadcn/ui** on **Tailwind CSS v4**. The storefront takes its visual cues from Shopify storefronts: clean, product-first, lots of whitespace. The products and their photos are the main attraction; the interface stays quiet around them.
 
 This doc covers component conventions, layout patterns and design tokens. Anything marked **TBD** has not been decided yet. Don't invent a value for it in code: decide it, record it here, then build.
@@ -12,12 +14,12 @@ What is already configured in the repo:
 | -------------------- | ------------------------------------------------------------------------------------------ | --------------------------- |
 | shadcn style         | `radix-nova`                                                                               | `client/components.json`    |
 | Base color           | `neutral` (grayscale palette, OKLCH values)                                                | `client/src/index.css`      |
-| Font                 | Geist Variable for body and headings (`--font-heading` = `--font-sans`)                    | `client/src/index.css`      |
+| Font                 | Geist Variable for body and UI; Bodoni Moda Variable (`opsz` axis) for `font-heading`      | `client/src/index.css`      |
 | Icons                | Lucide (`lucide-react`)                                                                    | `client/components.json`    |
 | Theme location       | `@theme inline` and `:root` / `.dark` CSS variables (Tailwind v4 has no `tailwind.config`) | `client/src/index.css`      |
 | Installed primitives | `button`                                                                                   | `client/src/components/ui/` |
 | Dark mode            | `.dark` variables and `dark:` variant exist; whether the store ships dark mode is **TBD**  | `client/src/index.css`      |
-| Routing              | **TBD** (no router installed yet)                                                          |                             |
+| Routing              | React Router v7 (`react-router`, data mode: `createBrowserRouter` + `RouterProvider`)      | `client/src/App.tsx`        |
 | Data table library   | **TBD** (shadcn's data-table recipe uses TanStack Table; not installed)                    |                             |
 | Form library         | **TBD** (shadcn's form recipe uses React Hook Form + Zod resolver; not installed)          |                             |
 | Charts               | **TBD** (none installed; shadcn charts use Recharts)                                       |                             |
@@ -26,7 +28,8 @@ What is already configured in the repo:
 
 - **Product first.** Product images are the largest, most prominent element on every storefront page. Chrome (headers, borders, badges) stays minimal.
 - **Whitespace over dividers.** Separate sections with spacing before reaching for borders, cards or background fills.
-- **Restrained color.** The palette is neutral. Color is reserved for meaning: the primary action, destructive actions, status. Brand accent color: **TBD**.
+- **Restrained color.** The identity is a jeweler's velvet display tray: peacock velvet, gold and a cool pearl ground (see Color below). Velvet is the primary action and the large brand surfaces (category tray, footer); gold is for the jewelry itself, numerals and link underlines, never body text on pearl.
+- **No tracked all-caps labels.** Section headings are sentence case in `font-heading`. The `JEWELT` wordmark is the only uppercase, letterspaced text.
 - **Consistent tokens.** Use theme tokens (`bg-background`, `text-muted-foreground`, `rounded-lg`, the spacing scale), never raw hex values or one-off pixel sizes.
 - **Accessible by default.** Keep the Radix primitives' keyboard and focus behavior; every interactive element has a visible focus ring, and every image has meaningful `alt` text (decorative ones get `alt=""`).
 
@@ -82,17 +85,24 @@ export function ProductCard({ product, className }: ProductCardProps): JSX.Eleme
 
 - Merge classes with `cn()` from `@/lib/utils`. Prettier sorts Tailwind classes, including inside `cn()` and `cva()` calls.
 - Icons come from Lucide only. Icon-only buttons need an `aria-label`.
-- Prices arrive from the API as integer cents (see [database.md](database.md)). Format them with one shared helper; never do money math in components. Currency and locale: **TBD**.
+- Prices arrive from the API as integer cents (see [database.md](database.md)). Format them with one shared helper; never do money math in components. Currency and locale: **BDT, `en-BD`**, via `formatPrice(cents)` in `client/src/lib/format-price.ts` (whole taka, no decimals).
 
 ## Storefront layouts
 
-The storefront shell (`components/layout/`) is a header (logo, navigation, search, account, cart button), the page content in a centered container, and a footer. Container max width and side padding: **TBD**. Header behavior on scroll (static vs sticky): **TBD**.
+The storefront shell (`components/layout/`) is a header (logo, navigation, search, account, cart button), the page content in a centered container, and a footer. Container: `mx-auto max-w-7xl px-4 sm:px-6 lg:px-8`. Header is **static** (not sticky): wordmark centered, a Shop link and a cart icon. Routes render inside `components/layout/storefront-layout.tsx`.
+
+### Home page
+
+- **Hero:** headline, sub-line and **Shop all jewelry** on the left; the **category tray** on the right (stacked below on mobile). The tray (`features/catalog/category-tray.tsx`) is a velvet panel with six recessed slots, one per category, each holding gold line art (`category-icon.tsx`) and linking to `/products?category=<slug>`. It replaces a separate category strip. The page passes the tray into `Hero` so the two features stay independent.
+- **Featured pieces:** the product grid below (horizontal scroll-snap on mobile).
+- **How ordering works:** four numbered steps (add to bag, place order, we call to confirm, pay on delivery). Numerals are used because it is a real sequence.
+- **Motion:** one load moment only, where the tray pieces settle into their slots (`.tray-piece` in `index.css`), off under `prefers-reduced-motion`.
 
 ### Product grid (catalog, collections, search results)
 
-- A responsive CSS grid of `ProductCard`s with generous gaps. Columns per breakpoint: **TBD**.
+- A responsive CSS grid of `ProductCard`s with generous gaps. Columns per breakpoint: 2 on mobile, 3 at `md`, 4 at `lg`. Gap `gap-4 md:gap-6`.
 - `ProductCard`: image on top filling the card width, then product name, then price. No card border or shadow by default; whitespace separates cards.
-- Product image aspect ratio: **TBD** (must be one consistent ratio across the grid). Hover effect (second image, slight zoom, none): **TBD**.
+- Product image aspect ratio: **4:5** (`aspect-[4/5] object-cover`), square corners, on a `bg-muted` backdrop. Hover effect: slight zoom (`group-hover:scale-105`).
 - Out-of-stock and sale badges: style **TBD**; they must not cover much of the image.
 - Filtering and sorting controls sit above the grid. Filters in a sidebar vs a `Sheet` on mobile: **TBD**.
 - Pagination vs "load more" vs infinite scroll: **TBD**.
@@ -165,28 +175,28 @@ Tokens live in `client/src/index.css`: CSS variables in `:root` / `.dark`, expos
 
 ### Type scale
 
-| Token / class                          | Value                          | Status                                  |
-| -------------------------------------- | ------------------------------ | --------------------------------------- |
-| `font-sans`                            | `'Geist Variable', sans-serif` | Decided                                 |
-| `font-heading`                         | Same as `font-sans`            | Decided (separate heading font **TBD**) |
-| Size scale (`text-xs` … `text-9xl`)    | Tailwind defaults              | In use as default; custom scale **TBD** |
-| Product name in grid                   | **TBD**                        |                                         |
-| Product name on detail page            | **TBD**                        |                                         |
-| Price                                  | **TBD**                        |                                         |
-| Page headings (h1–h3)                  | **TBD**                        |                                         |
-| Body text                              | **TBD**                        |                                         |
-| Font weights in use                    | **TBD**                        |                                         |
-| Letter spacing / line height overrides | **TBD**                        |                                         |
+| Token / class                          | Value                                                                                                    | Status                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `font-sans`                            | `'Geist Variable', sans-serif`                                                                           | Decided                                                   |
+| `font-heading`                         | `'Bodoni Moda Variable'`, serif                                                                          | Decided: headings, product names, wordmark, step numerals |
+| Size scale (`text-xs` … `text-9xl`)    | Tailwind defaults                                                                                        | In use as default; custom scale **TBD**                   |
+| Product name in grid                   | `font-heading text-lg font-medium`                                                                       | Decided                                                   |
+| Product name on detail page            | **TBD**                                                                                                  |                                                           |
+| Price                                  | `text-sm text-muted-foreground tabular-nums`                                                             | Decided                                                   |
+| Page headings (h1–h3)                  | Home h1 `font-heading clamp(3rem,9vw,6.5rem)`, `opsz` 96; section h2 `font-heading text-3xl md:text-4xl` | Decided (storefront)                                      |
+| Body text                              | **TBD**                                                                                                  |                                                           |
+| Font weights in use                    | **TBD**                                                                                                  |                                                           |
+| Letter spacing / line height overrides | **TBD**                                                                                                  |                                                           |
 
 ### Spacing
 
 | Token / class                    | Value                                 | Status            |
 | -------------------------------- | ------------------------------------- | ----------------- |
 | Spacing base (`--spacing`)       | Tailwind default (`0.25rem` per step) | In use as default |
-| Page container max width         | **TBD**                               |                   |
-| Page side padding per breakpoint | **TBD**                               |                   |
-| Gap between storefront sections  | **TBD**                               |                   |
-| Product grid gap                 | **TBD**                               |                   |
+| Page container max width         | `max-w-7xl` (80rem)                   | Decided           |
+| Page side padding per breakpoint | `px-4 sm:px-6 lg:px-8`                | Decided           |
+| Gap between storefront sections  | `py-16 md:py-24`                      | Decided           |
+| Product grid gap                 | `gap-4 md:gap-6`                      | Decided           |
 | Admin content spacing            | **TBD**                               |                   |
 
 ### Radius
@@ -201,7 +211,7 @@ Tokens live in `client/src/index.css`: CSS variables in `:root` / `.dark`, expos
 | `rounded-2xl`         | `calc(var(--radius) * 1.8)` | Decided                                   |
 | `rounded-3xl`         | `calc(var(--radius) * 2.2)` | Decided                                   |
 | `rounded-4xl`         | `calc(var(--radius) * 2.6)` | Decided                                   |
-| Product image corners | **TBD** (square vs rounded) |                                           |
+| Product image corners | Square (no radius)          |                                           |
 
 ### Breakpoints
 
@@ -220,21 +230,31 @@ Design mobile first: unprefixed classes are the mobile layout, and `sm:`/`md:`/`
 
 The `neutral` palette and semantic tokens (`background`, `foreground`, `primary`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `chart-1`–`5`, `sidebar-*`) are defined in `index.css`. Always use the semantic class (`bg-primary`, `text-muted-foreground`), never a raw color.
 
-Still **TBD**: brand accent color, success/warning colors for statuses, sale-price color.
+Brand tokens (decided), exposed as Tailwind colors (`bg-velvet`, `text-gold`, …):
+
+| Token           | Value                    | Use                                                       |
+| --------------- | ------------------------ | --------------------------------------------------------- |
+| `--velvet`      | `oklch(0.34 0.045 192)`  | Category tray surface; also `--primary` (primary buttons) |
+| `--velvet-deep` | `oklch(0.27 0.035 192)`  | Tray slots, footer                                        |
+| `--gold`        | `oklch(0.73 0.1 80)`     | Jewelry line art on velvet, tray rim                      |
+| `--gold-soft`   | `oklch(0.86 0.07 85)`    | Text on velvet (tray labels, footer wordmark)             |
+| `--gold-deep`   | `oklch(0.55 0.09 75)`    | Gold on pearl: link underlines, step numerals, focus ring |
+| `--background`  | `oklch(0.952 0.006 125)` | Pearl page ground                                         |
+| `--foreground`  | `oklch(0.22 0.015 190)`  | Ink                                                       |
+
+Still **TBD**: success/warning colors for statuses, sale-price color.
 
 ## Open decisions
 
 A summary of the TBDs above, to settle before building the relevant screens:
 
-- Routing library; form library; data table library; charts.
+- Form library; data table library; charts.
 - Dark mode for the storefront and/or admin.
-- Brand accent and status colors.
-- Type roles (product name, price, headings, body) and any custom scale or heading font.
+- Status colors and sale-price color.
+- Remaining type roles (product detail name, body sizes).
 - Container width, side padding, section and grid spacing.
-- Product image aspect ratio, corners and hover effect; grid columns per breakpoint.
 - Catalog filters placement and pagination style.
 - Product gallery behavior and sticky info column.
 - Cart drawer side, auto-open on add, optimistic updates.
 - Order form: saved addresses, phone format rules, wording of the next-step message.
-- Currency and locale for price formatting.
 - Admin page size, status colors, form section layout.
