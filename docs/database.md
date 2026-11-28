@@ -82,22 +82,23 @@ Payment is **cash on delivery** for now; SSLCommerz online payment is planned (s
 ## Data model
 
 ```
-User 0..1───* Cart 1───* CartItem *───1 ProductVariant *───1 Product
+User 0..1───* Cart 1───* CartItem *───1 ProductVariant *───1 Product 1───* ProductImage
   │                                             │
   └──0..1───* Order 1───* OrderItem *───────────┘ (nullable, kept for reference)
 
 A cart belongs to a user OR a guest token. An order has a user only if it was placed while signed in.
 ```
 
-| Model            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `User`           | Account. `role` is `CUSTOMER` or `ADMIN`. Sign-up always creates a `CUSTOMER` and never accepts `role` from the request; only a seed script or an admin action makes an `ADMIN`.                                                                                                                                                                                                                                                                                                                               |
-| `Product`        | Catalog entry: name, slug, description, base price, `isActive` (archived products are hidden, not deleted).                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `ProductVariant` | One sellable size of a product, with its own SKU, stock and optional price override. Its price is `priceOverrideCents ?? product.priceCents`. A separate row per size lets Postgres lock and decrement one size's stock atomically. Sizing: rings use US sizes 5–12; every other category is sized by length in cm. Categories: `rings`, `earrings`, `necklaces`, `bracelets`, `belly-chains`, `anklets` (`categorySlugSchema` in `shared/src/catalog.ts`); the category column comes with the catalog schema. |
-| `Cart`           | A cart owned by **either** a user (`userId`) **or** a guest (`guestTokenHash`), never both. `status` is `ACTIVE`, `CHECKED_OUT` or `ABANDONED`. At most one `ACTIVE` cart per user and per guest token.                                                                                                                                                                                                                                                                                                        |
-| `CartItem`       | A variant and quantity in a cart.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `Order`          | A placed order: unique human-readable `orderNumber` (the order ID shown to the customer and quoted on support calls), status, contact name, phone, optional email, shipping address, optional customer note, internal support note, subtotal, shipping and total. `userId` is set for signed-in customers and `NULL` for guests.                                                                                                                                                                               |
-| `OrderItem`      | A line of an order, with a **snapshot** of the product name, size and unit price at checkout.                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Model                                                                         | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `User`                                                                        | Account. `role` is `CUSTOMER` or `ADMIN`. Sign-up always creates a `CUSTOMER` and never accepts `role` from the request; only a seed script or an admin action makes an `ADMIN`.                                                                                                                                                                                                                                                                                                                                                          |
+| category, base price, `isActive` (archived products are hidden, not deleted). |
+| `ProductImage`                                                                | An image of a product: `url`, `alt` text and `position` (unique per product; `0` is the image shown on product cards). Deleted with its product.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `ProductVariant`                                                              | One sellable size of a product, with its own SKU, stock and optional price override. Its price is `priceOverrideCents ?? product.priceCents`. A separate row per size lets Postgres lock and decrement one size's stock atomically. Sizing: rings use US sizes 5–12; every other category is sized by length in cm. Categories: `rings`, `earrings`, `necklaces`, `bracelets`, `belly-chains`, `anklets` (`categorySlugSchema` in `shared/src/catalog.ts`); stored in `Product.category` (the `Category` enum, mapped to the same slugs). |
+| `Cart`                                                                        | A cart owned by **either** a user (`userId`) **or** a guest (`guestTokenHash`), never both. `status` is `ACTIVE`, `CHECKED_OUT` or `ABANDONED`. At most one `ACTIVE` cart per user and per guest token.                                                                                                                                                                                                                                                                                                                                   |
+| `CartItem`                                                                    | A variant and quantity in a cart.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `Order`                                                                       | A placed order: unique human-readable `orderNumber` (the order ID shown to the customer and quoted on support calls), status, contact name, phone, optional email, shipping address, optional customer note, internal support note, subtotal, shipping and total. `userId` is set for signed-in customers and `NULL` for guests.                                                                                                                                                                                                          |
+| `OrderItem`                                                                   | A line of an order, with a **snapshot** of the product name, size and unit price at checkout.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ### Why order items snapshot
 
@@ -108,17 +109,28 @@ Products get renamed, re-priced or deleted after an order is placed. An order mu
 ```prisma
 // server/prisma/schema.prisma
 generator client {
-  provider = "prisma-client-js"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider = "postgresql" // Prisma 7: the URL lives in server/prisma.config.ts, not here
 }
 
 enum Role {
   CUSTOMER
   ADMIN
+}
+
+// Mirrors categorySlugSchema in shared/src/catalog.ts; stored as the slug.
+enum Category {
+  RINGS        @map("rings")
+  EARRINGS     @map("earrings")
+  NECKLACES    @map("necklaces")
+  BRACELETS    @map("bracelets")
+  BELLY_CHAINS @map("belly-chains")
+  ANKLETS      @map("anklets")
 }
 
 enum CartStatus {
@@ -169,15 +181,33 @@ model Product {
   name        String
   slug        String   @unique
   description String
+  category    Category
   priceCents  Int      @map("price_cents") // base price
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   variants ProductVariant[]
+  images   ProductImage[]
 
   @@index([isActive, createdAt]) // catalog listing
+  @@index([category, isActive])  // category pages
   @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  url       String
+  alt       String
+  position  Int      @default(0) // 0 = the image on product cards
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, position]) // also serves as the index on product_id
+  @@map("product_images")
 }
 
 model ProductVariant {

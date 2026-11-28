@@ -100,7 +100,7 @@ A validation failure is a **`400`** with code `VALIDATION_ERROR` and one entry p
 
 ### On the client
 
-- Forms validate with the **same shared schema** before submitting, so most mistakes are caught without a request. Form library: **TBD** ([ui.md](ui.md)).
+- Forms validate with the **same shared schema** before submitting, so most mistakes are caught without a request. Form library: **React Hook Form** with `zodResolver` ([ui.md](ui.md)).
 - The server validates anyway. Client checks are for the user's convenience; the server's checks are the ones that count.
 - When the API returns `VALIDATION_ERROR`, map each `details[].path` to its field and show the `message` inline next to it. Show `error.message` at the top of the form, plus any detail whose path doesn't match a field.
 - For any other error code, show `error.message` in a form-level or toast message. The client switches on `error.code`, never on message text.

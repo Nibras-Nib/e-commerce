@@ -7,3 +7,198 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// CHECK constraints, the one-ACTIVE-cart-per-user partial index and the citext
+// extension can't be expressed here: add them by hand to the first migration
+// (see "Constraints Prisma can't express" in docs/database.md).
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+// Mirrors categorySlugSchema in shared/src/catalog.ts; stored as the slug.
+enum Category {
+  RINGS        @map("rings")
+  EARRINGS     @map("earrings")
+  NECKLACES    @map("necklaces")
+  BRACELETS    @map("bracelets")
+  BELLY_CHAINS @map("belly-chains")
+  ANKLETS      @map("anklets")
+}
+
+enum CartStatus {
+  ACTIVE
+  CHECKED_OUT
+  ABANDONED
+}
+
+enum OrderStatus {
+  PENDING // placed; waiting for the support call (COD) or payment (SSLCommerz)
+  PAID // SSLCommerz only: payment confirmed by a verified IPN
+  PROCESSING // confirmed and being prepared
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  COD
+  SSLCOMMERZ // planned; rejected by the API until implemented
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.Citext
+  passwordHash String   @map("password_hash")
+  name         String
+  role         Role     @default(CUSTOMER) // sign-up never accepts role; only seed or an admin action makes an ADMIN
+  tokenVersion Int      @default(0) @map("token_version") // bumped to revoke all of a user's JWTs (see auth.md)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  carts  Cart[]
+  orders Order[]
+
+  @@map("users")
+}
+
+model Product {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  description String
+  category    Category
+  priceCents  Int      @map("price_cents") // base price
+  isActive    Boolean  @default(true) @map("is_active") // archived products are hidden, not deleted
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  variants ProductVariant[]
+  images   ProductImage[]
+
+  @@index([isActive, createdAt]) // catalog listing
+  @@index([category, isActive]) // category pages
+  @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  url       String
+  alt       String
+  position  Int      @default(0) // 0 = the image on product cards
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, position]) // also serves as the index on product_id
+  @@map("product_images")
+}
+
+model ProductVariant {
+  id                 String   @id @default(uuid()) @db.Uuid
+  productId          String   @map("product_id") @db.Uuid
+  sku                String   @unique
+  size               String
+  stock              Int      @default(0)
+  priceOverrideCents Int?     @map("price_override_cents") // replaces Product.priceCents when set
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([productId, size]) // also serves as the index on product_id
+  @@map("product_variants")
+}
+
+model Cart {
+  id             String     @id @default(uuid()) @db.Uuid
+  userId         String?    @map("user_id") @db.Uuid
+  guestTokenHash String?    @unique @map("guest_token_hash") // SHA-256 of the guest cart cookie; never the raw token
+  status         CartStatus @default(ACTIVE)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+
+  user  User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@index([userId, status]) // the user's carts by status; also indexes user_id
+  @@index([status, updatedAt]) // finding stale guest carts to clean up
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  cartId    String   @map("cart_id") @db.Uuid
+  variantId String   @map("variant_id") @db.Uuid
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId]) // one row per variant per cart; also indexes cart_id
+  @@index([variantId])
+  @@map("cart_items")
+}
+
+model Order {
+  id              String        @id @default(uuid()) @db.Uuid
+  orderNumber     Int           @unique @default(autoincrement()) @map("order_number") // shown to the customer, quoted on calls
+  userId          String?       @map("user_id") @db.Uuid // NULL for guest orders
+  status          OrderStatus   @default(PENDING)
+  contactName     String        @map("contact_name")
+  contactPhone    String        @map("contact_phone") // normalized before insert
+  contactEmail    String?       @map("contact_email") @db.Citext
+  shippingAddress String        @map("shipping_address")
+  customerNote    String?       @map("customer_note")
+  supportNote     String?       @map("support_note") // internal; admin only, never shown to the customer
+  paymentMethod   PaymentMethod @default(COD) @map("payment_method")
+  paymentStatus   PaymentStatus @default(PENDING) @map("payment_status") // separate from status; see payments.md
+  paidAt          DateTime?     @map("paid_at") @db.Timestamptz
+  subtotalCents   Int           @map("subtotal_cents")
+  shippingCents   Int           @default(0) @map("shipping_cents")
+  totalCents      Int           @map("total_cents")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  user  User?       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items OrderItem[]
+
+  @@index([userId, createdAt(sort: Desc)]) // "my orders", newest first; also indexes user_id
+  @@index([paymentStatus, status]) // e.g. delivered but unpaid COD orders
+  @@index([status, createdAt]) // support queue: PENDING orders, oldest first
+  @@index([contactPhone, createdAt(sort: Desc)]) // support looks up a caller's orders by phone
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  variantId      String?  @map("variant_id") @db.Uuid // reference only; NULL if the variant is deleted
+  productName    String   @map("product_name") // snapshot at checkout
+  size           String // snapshot at checkout
+  unitPriceCents Int      @map("unit_price_cents") // snapshot at checkout
+  quantity       Int
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([variantId])
+  @@map("order_items")
+}
