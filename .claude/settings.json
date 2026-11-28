@@ -1,0 +1,18 @@
+{
+  "enabledPlugins": {
+    "frontend-design@anthropic-plugin-directory": true
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/admin-route-reminder.mjs\""
+          }
+        ]
+      }
+    ]
+  }
+}
