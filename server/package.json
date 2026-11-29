@@ -7,7 +7,8 @@
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "build": "tsc -b tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json",
+    "catalog:import": "tsx scripts/import-product-images.ts"
   },
   "dependencies": {
     "@ecommerce/shared": "*",
@@ -29,6 +30,7 @@
     "@types/express": "^5.0.6",
     "@types/pg": "^8.23.1",
     "prisma": "^7.10.1",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.15"
   }
 }

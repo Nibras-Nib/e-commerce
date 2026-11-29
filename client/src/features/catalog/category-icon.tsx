@@ -35,6 +35,20 @@ const PATHS: Record<CategorySlug, JSX.Element> = {
       <ellipse cx="60" cy="72" rx="34" ry="17" strokeWidth="5" />
     </>
   ),
+  bangles: (
+    <>
+      <ellipse cx="60" cy="60" rx="36" ry="22" strokeWidth="9" />
+      <ellipse cx="60" cy="60" rx="36" ry="22" strokeWidth="1.5" transform="translate(0 -7)" />
+    </>
+  ),
+  combos: (
+    <>
+      <path d="M22 26Q50 82 78 26" strokeWidth="2.5" />
+      <circle cx="50" cy="60" r="5.5" strokeWidth="3" />
+      <circle cx="84" cy="80" r="15" strokeWidth="5" />
+      <circle cx="84" cy="61" r="4" strokeWidth="2.5" />
+    </>
+  ),
   'belly-chains': (
     <>
       <path d="M18 42Q60 72 102 42" strokeWidth="2.5" />

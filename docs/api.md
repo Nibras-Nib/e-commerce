@@ -60,7 +60,7 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiError;
 }
 ```
 
-- **Lists** put pagination inside `data`: `{ items: [...], page, pageSize, total }`. Lists are always paginated server-side, with `?page=` and `?pageSize=` query params. Default and maximum page size: **TBD**.
+- **Lists** put pagination inside `data`: `{ items: [...], page, pageSize, total }`. Lists are always paginated server-side, with `?page=` and `?pageSize=` query params. Default page size **24**, maximum **48** (larger values return `400 VALIDATION_ERROR`). A page past the end returns `200` with `items: []`. Every list shape is built with `paginated()` from `shared/src/api.ts`.
 - Error messages never include stack traces, SQL, internal ids of other users, or which part of a login was wrong. In production, an unexpected error returns a generic `500` message; the details go to the server log only.
 
 ## Status codes
@@ -129,12 +129,12 @@ Detailed in [auth.md](auth.md).
 
 ### Products (public)
 
-| Method & path                | Access | Success | Notes                                                                                   |
-| ---------------------------- | ------ | ------- | --------------------------------------------------------------------------------------- |
-| `GET /api/v1/products`       | Public | `200`   | Active products only, paginated. Filters and sort params: **TBD**                       |
-| `GET /api/v1/products/:slug` | Public | `200`   | Product with its variants (size, stock availability, price). Archived or missing: `404` |
+| Method & path                | Access | Success | Notes                                                                                                                                                                                                                                                                                                 |
+| ---------------------------- | ------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/products`       | Public | `200`   | Active products only, paginated. Query (`productListQuerySchema`): `category` (a category slug), `sort` (`newest` default, `price-asc`, `price-desc`; price sorts use the base `priceCents`), `page`, `pageSize`. Items are `ProductSummary`: card image, base price and `sizes: [{ size, inStock }]` |
+| `GET /api/v1/products/:slug` | Public | `200`   | Product with its variants (size, stock availability, price). Archived or missing: `404`                                                                                                                                                                                                               |
 
-Public product responses show whether a size is in stock. Whether to show exact stock counts or just in/out of stock: **TBD**.
+Public product responses show whether a size is in stock. They show **in/out of stock only** (`inStock: boolean`), never exact stock counts.
 
 ### Cart (`/api/v1/cart`, cart owner)
 
