@@ -9,6 +9,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { requireJson } from './middleware/require-json.js';
 import { authRouter } from './routes/auth-routes.js';
+import { productRouter } from './routes/product-routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -23,6 +24,7 @@ export function createApp(): Express {
   app.use(cookieParser());
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/products', productRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

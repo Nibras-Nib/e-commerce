@@ -104,8 +104,9 @@ The storefront shell (`components/layout/`) is a header (logo, navigation, searc
 - `ProductCard`: image on top filling the card width, then product name, then price. No card border or shadow by default; whitespace separates cards.
 - Product image aspect ratio: **4:5** (`aspect-[4/5] object-cover`), square corners, on a `bg-muted` backdrop. Hover effect: slight zoom (`group-hover:scale-105`).
 - Out-of-stock and sale badges: style **TBD**; they must not cover much of the image.
-- Filtering and sorting controls sit above the grid. Filters in a sidebar vs a `Sheet` on mobile: **TBD**.
-- Pagination vs "load more" vs infinite scroll: **TBD**.
+- Filtering and sorting controls sit above the grid: the category filter is a **velvet ribbon** of chips (the selected one recessed like a tray slot, horizontally scrollable on mobile), with the sort select beside the page heading. Filter, sort and page live in the URL (`/products?category=rings&sort=price-asc&page=2`).
+- Cards list the sizes under the price; sold-out sizes are muted and struck through. Single-size products show no size list, only "Sold out" when unavailable.
+- **Numbered pagination**, 24 per page: previous/next plus first, last and the current page with its neighbours; the current page is underlined in gold. Empty state: "No <category> yet." with **Show all jewelry**; past the last page: **Back to page 1**.
 
 ### Product detail
 
@@ -253,7 +254,6 @@ A summary of the TBDs above, to settle before building the relevant screens:
 - Status colors and sale-price color.
 - Remaining type roles (product detail name, body sizes).
 - Container width, side padding, section and grid spacing.
-- Catalog filters placement and pagination style.
 - Product gallery behavior and sticky info column.
 - Cart drawer side, auto-open on add, optimistic updates.
 - Order form: saved addresses, phone format rules, wording of the next-step message.

@@ -23,8 +23,10 @@ enum Category {
   EARRINGS     @map("earrings")
   NECKLACES    @map("necklaces")
   BRACELETS    @map("bracelets")
+  BANGLES      @map("bangles")
   BELLY_CHAINS @map("belly-chains")
   ANKLETS      @map("anklets")
+  COMBOS       @map("combos")
 }
 
 enum CartStatus {
