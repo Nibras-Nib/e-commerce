@@ -1,8 +1,16 @@
-import type { ProductList, ProductListQuery, ProductSummary } from '@ecommerce/shared';
+import { LOW_STOCK_THRESHOLD } from '@ecommerce/shared';
+import type {
+  ProductDetail,
+  ProductList,
+  ProductListQuery,
+  ProductSummary,
+  ProductVariant,
+} from '@ecommerce/shared';
 
 import { toCategorySlug } from '../lib/category.js';
-import type { ProductCardRow } from '../models/product-model.js';
-import { listActiveProducts } from '../models/product-model.js';
+import { NotFoundError } from '../lib/errors.js';
+import type { ProductCardRow, ProductDetailRow } from '../models/product-model.js';
+import { findActiveProductBySlug, listActiveProducts } from '../models/product-model.js';
 
 /** Shown if a product has no card image yet, so the grid never breaks. */
 const FALLBACK_IMAGE = { url: '/favicon.svg', alt: 'Jewelt' };
@@ -19,6 +27,41 @@ export function toProductSummary(row: ProductCardRow): ProductSummary {
     imageUrl: image.url,
     imageAlt: image.alt,
     sizes: row.variants.map((variant) => ({ size: variant.size, inStock: variant.stock > 0 })),
+  };
+}
+
+/**
+ * Maps a variant to its public shape. Exact stock never leaves the server: only whether the
+ * size is in stock, and how many are left once it drops to LOW_STOCK_THRESHOLD or fewer.
+ */
+export function toProductVariant(
+  variant: ProductDetailRow['variants'][number],
+  productPriceCents: number,
+): ProductVariant {
+  const isLow = variant.stock > 0 && variant.stock <= LOW_STOCK_THRESHOLD;
+  return {
+    id: variant.id,
+    size: variant.size,
+    priceCents: variant.priceOverrideCents ?? productPriceCents,
+    inStock: variant.stock > 0,
+    ...(isLow ? { onlyLeft: variant.stock } : {}),
+  };
+}
+
+/** One active product for its page. Missing or archived: 404 (the same response for both). */
+export async function getProductBySlug(slug: string): Promise<ProductDetail> {
+  const row = await findActiveProductBySlug(slug);
+  if (!row) throw new NotFoundError("We couldn't find that piece.");
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    category: toCategorySlug(row.category),
+    description: row.description,
+    priceCents: row.priceCents,
+    images: row.images.length > 0 ? row.images : [FALLBACK_IMAGE],
+    variants: row.variants.map((variant) => toProductVariant(variant, row.priceCents)),
   };
 }
 

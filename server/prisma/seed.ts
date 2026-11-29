@@ -63,9 +63,12 @@ function placeholderPriceCents(seed: CategorySeed, index: number): number {
   return (seed.minTaka + step * PRICE_STEP_TAKA) * 100;
 }
 
-/** Roughly one size in five is sold out, so the catalog shows both states. */
+/**
+ * Roughly one size in five is sold out and some have only 1–3 left, so the catalog and the
+ * product page show every stock state.
+ */
 function placeholderStock(productIndex: number, sizeIndex: number): number {
-  return (productIndex + sizeIndex * 3) % 5 === 0 ? 0 : 3 + ((productIndex + sizeIndex) % 10);
+  return (productIndex + sizeIndex * 3) % 5 === 0 ? 0 : 1 + ((productIndex + sizeIndex) % 12);
 }
 
 /**
@@ -89,7 +92,28 @@ function interleave(entries: ManifestEntry[]): { entry: ManifestEntry; number: n
   return result;
 }
 
-async function seedProduct(entry: ManifestEntry, number: number, order: number): Promise<void> {
+/** Images per product: its own photo, then the next ones in its category (placeholders). */
+const GALLERY_SIZE = 3;
+
+/**
+ * The product's own photo first, then the next photos in the same category, wrapping around.
+ * Placeholder until each product has its own set of photos (docs/database.md).
+ */
+function galleryFor(entry: ManifestEntry, categoryImages: string[]): string[] {
+  const start = Math.max(categoryImages.indexOf(entry.image), 0);
+  const count = Math.min(GALLERY_SIZE, categoryImages.length);
+  return Array.from(
+    { length: count },
+    (_, offset) => categoryImages[(start + offset) % categoryImages.length] ?? entry.image,
+  );
+}
+
+async function seedProduct(
+  entry: ManifestEntry,
+  number: number,
+  order: number,
+  gallery: string[],
+): Promise<void> {
   const seed = CATEGORY_SEED[entry.category];
   const slug = `${entry.category}-${pad(number)}`;
   const name = `${seed.label} No. ${pad(number)}`;
@@ -111,11 +135,20 @@ async function seedProduct(entry: ManifestEntry, number: number, order: number):
       select: { id: true },
     });
 
-    const image = { url: entry.image, alt: `${name}, ${seed.label.toLowerCase()} in gold tone` };
-    await tx.productImage.upsert({
-      where: { productId_position: { productId: product.id, position: 0 } },
-      create: { productId: product.id, position: 0, ...image },
-      update: image,
+    for (const [position, url] of gallery.entries()) {
+      const alt =
+        position === 0
+          ? `${name}, ${seed.label.toLowerCase()} in gold tone`
+          : `${name}, view ${position + 1}`;
+      await tx.productImage.upsert({
+        where: { productId_position: { productId: product.id, position } },
+        create: { productId: product.id, position, url, alt },
+        update: { url, alt },
+      });
+    }
+    // A re-run with fewer images removes the leftovers.
+    await tx.productImage.deleteMany({
+      where: { productId: product.id, position: { gte: gallery.length } },
     });
 
     for (const [sizeIndex, size] of seed.sizes.entries()) {
@@ -135,8 +168,17 @@ async function main(): Promise<void> {
   const manifest = manifestSchema.parse(JSON.parse(await readFile(MANIFEST_FILE, 'utf8')));
   const ordered = interleave(manifest);
 
+  const imagesByCategory = new Map<CategorySlug, string[]>();
+  for (const entry of manifest) {
+    imagesByCategory.set(entry.category, [
+      ...(imagesByCategory.get(entry.category) ?? []),
+      entry.image,
+    ]);
+  }
+
   for (const [order, { entry, number }] of ordered.entries()) {
-    await seedProduct(entry, number, order);
+    const gallery = galleryFor(entry, imagesByCategory.get(entry.category) ?? [entry.image]);
+    await seedProduct(entry, number, order, gallery);
   }
 
   console.log(`Seeded ${ordered.length} products.`);

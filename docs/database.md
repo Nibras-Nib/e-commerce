@@ -539,7 +539,7 @@ Run these from `server/`:
 - Commit every migration. Never edit a migration that has already been applied anywhere; write a new one instead.
 - Never run `prisma db push` against a shared or production database. It skips migration history and can drop the hand-written constraints above.
 - The seed script is the only place outside an admin action that creates an `ADMIN` user (not done yet).
-- **Placeholder catalog:** `npm run catalog:import -w @ecommerce/server -- "<photo folder>"` converts the store photos (one sub-folder per category) to WebP in `client/public/images/products/<category>/` and writes `prisma/seed-data/catalog-manifest.json`. `prisma/seed.ts` then upserts one product per photo with placeholder names, prices, sizes and stock, so it is safe to re-run. Replace with real product data once the admin product UI exists.
+- **Placeholder catalog:** `npm run catalog:import -w @ecommerce/server -- "<photo folder>"` converts the store photos (one sub-folder per category) to WebP in `client/public/images/products/<category>/` and writes `prisma/seed-data/catalog-manifest.json`. `prisma/seed.ts` then upserts one product per photo with placeholder names, prices, sizes and stock, so it is safe to re-run. Each product gets 3 images: its own photo at position 0, then the next two photos of its category as **placeholders** (they show other pieces; replace them with real per-product photos before launch). Replace all of this with real product data once the admin product UI exists.
 
 ## Optional: Row-Level Security
 

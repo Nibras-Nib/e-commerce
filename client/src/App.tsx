@@ -8,6 +8,7 @@ import { CatalogPage } from '@/pages/catalog-page';
 import { HomePage } from '@/pages/home-page';
 import { LoginPage } from '@/pages/login-page';
 import { NotFoundPage } from '@/pages/not-found-page';
+import { ProductDetailPage } from '@/pages/product-detail-page';
 import { SignupPage } from '@/pages/signup-page';
 
 const router = createBrowserRouter([
@@ -17,6 +18,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, Component: HomePage },
       { path: 'products', Component: CatalogPage },
+      { path: 'products/:slug', Component: ProductDetailPage },
       { path: 'login', Component: LoginPage },
       { path: 'signup', Component: SignupPage },
       { path: '*', Component: NotFoundPage },

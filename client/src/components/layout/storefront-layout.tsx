@@ -1,6 +1,8 @@
 import type { JSX } from 'react';
 import { Outlet, ScrollRestoration } from 'react-router';
 
+import { Toaster } from '@/components/ui/sonner';
+
 import { SiteFooter } from './site-footer';
 import { SiteHeader } from './site-header';
 
@@ -18,6 +20,7 @@ export function StorefrontLayout(): JSX.Element {
         <Outlet />
       </main>
       <SiteFooter />
+      <Toaster position="top-center" />
       <ScrollRestoration />
     </div>
   );

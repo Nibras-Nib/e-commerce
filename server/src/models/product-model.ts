@@ -24,6 +24,31 @@ const ORDER_BY: Record<ProductSort, Prisma.ProductOrderByWithRelationInput[]> = 
   'price-desc': [{ priceCents: 'desc' }, { id: 'asc' }],
 };
 
+/** Everything the product page needs: all images in order and each size's stock and price. */
+const productDetailSelect = {
+  id: true,
+  slug: true,
+  name: true,
+  category: true,
+  description: true,
+  priceCents: true,
+  images: { orderBy: { position: 'asc' }, select: { url: true, alt: true } },
+  variants: {
+    orderBy: { sku: 'asc' },
+    select: { id: true, size: true, stock: true, priceOverrideCents: true },
+  },
+} as const satisfies Prisma.ProductSelect;
+
+export type ProductDetailRow = Prisma.ProductGetPayload<{ select: typeof productDetailSelect }>;
+
+/** An active product by slug, or null if it doesn't exist or is archived. */
+export async function findActiveProductBySlug(slug: string): Promise<ProductDetailRow | null> {
+  return prisma.product.findFirst({
+    where: { slug, isActive: true },
+    select: productDetailSelect,
+  });
+}
+
 export type ListActiveProductsInput = {
   category?: CategorySlug;
   sort: ProductSort;

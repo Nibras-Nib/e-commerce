@@ -129,12 +129,12 @@ Detailed in [auth.md](auth.md).
 
 ### Products (public)
 
-| Method & path                | Access | Success | Notes                                                                                                                                                                                                                                                                                                 |
-| ---------------------------- | ------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/products`       | Public | `200`   | Active products only, paginated. Query (`productListQuerySchema`): `category` (a category slug), `sort` (`newest` default, `price-asc`, `price-desc`; price sorts use the base `priceCents`), `page`, `pageSize`. Items are `ProductSummary`: card image, base price and `sizes: [{ size, inStock }]` |
-| `GET /api/v1/products/:slug` | Public | `200`   | Product with its variants (size, stock availability, price). Archived or missing: `404`                                                                                                                                                                                                               |
+| Method & path                | Access | Success | Notes                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------- | ------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/products`       | Public | `200`   | Active products only, paginated. Query (`productListQuerySchema`): `category` (a category slug), `sort` (`newest` default, `price-asc`, `price-desc`; price sorts use the base `priceCents`), `page`, `pageSize`. Items are `ProductSummary`: card image, base price and `sizes: [{ size, inStock }]`                              |
+| `GET /api/v1/products/:slug` | Public | `200`   | `ProductDetail`: name, description, base `priceCents`, all `images` in position order, and `variants: [{ id, size, priceCents, inStock, onlyLeft? }]` (`priceCents` is the effective price). Archived or missing: `404 NOT_FOUND`. A slug that isn't lowercase letters, digits and hyphens: `400 VALIDATION_ERROR` (`params.slug`) |
 
-Public product responses show whether a size is in stock. They show **in/out of stock only** (`inStock: boolean`), never exact stock counts.
+Public product responses show whether a size is in stock (`inStock: boolean`) and never exact stock counts. The only number sent is `onlyLeft`, on the product detail, when a size has `LOW_STOCK_THRESHOLD` (3) or fewer left.
 
 ### Cart (`/api/v1/cart`, cart owner)
 
@@ -203,7 +203,6 @@ Admin user management (listing customers, promoting admins): **TBD**.
 ## Not yet decided
 
 - Default and maximum page size; product list filters and sort options.
-- Whether public product responses show exact stock or only in/out of stock.
 - Product image upload and storage.
 - Admin user management endpoints.
 - API documentation tooling (e.g. generating OpenAPI from the Zod schemas).

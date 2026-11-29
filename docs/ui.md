@@ -111,9 +111,11 @@ The storefront shell (`components/layout/`) is a header (logo, navigation, searc
 ### Product detail
 
 - Two columns on large screens: **media gallery** on one side, **product info** on the other. Single column on small screens, media first.
-- Product info, top to bottom: name, price, size selector (one option per `ProductVariant`; sold-out sizes shown disabled), quantity, **Add to cart** as the primary button, then description.
+- Product info, top to bottom: category breadcrumb, name, price (follows the selected size's price), size selector (one option per `ProductVariant`; sold-out sizes disabled and struck through; "only N left" when 3 or fewer remain), **Add to cart** as the primary button, then description. A single available size is preselected. Quantity is chosen in the cart (cart feature), not here.
+- **Add to cart** with no size chosen shows "Choose a size first." and moves focus to the sizes; with every size sold out the button reads **Sold out** and is disabled. Until the cart feature exists it only shows a success toast (sonner, `<Toaster />` in `StorefrontLayout`); nothing is saved.
+- Unknown or archived slugs show "We couldn't find that piece." with **Browse all jewelry**.
 - The size selector reflects stock from the API; the client never decides availability on its own.
-- Gallery behavior (thumbnails, carousel, zoom): **TBD**. Whether the info column is sticky while scrolling: **TBD**.
+- Gallery: a 4:5 main image with thumbnails below it (a column beside it on `lg`); clicking a thumbnail swaps the main image. No carousel or zoom yet. The info column is **sticky** on `lg`.
 
 ### Cart drawer
 
@@ -254,7 +256,6 @@ A summary of the TBDs above, to settle before building the relevant screens:
 - Status colors and sale-price color.
 - Remaining type roles (product detail name, body sizes).
 - Container width, side padding, section and grid spacing.
-- Product gallery behavior and sticky info column.
 - Cart drawer side, auto-open on add, optimistic updates.
 - Order form: saved addresses, phone format rules, wording of the next-step message.
 - Admin page size, status colors, form section layout.
