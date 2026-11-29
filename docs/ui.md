@@ -21,7 +21,7 @@ What is already configured in the repo:
 | Dark mode            | `.dark` variables and `dark:` variant exist; whether the store ships dark mode is **TBD**  | `client/src/index.css`      |
 | Routing              | React Router v7 (`react-router`, data mode: `createBrowserRouter` + `RouterProvider`)      | `client/src/App.tsx`        |
 | Data table library   | **TBD** (shadcn's data-table recipe uses TanStack Table; not installed)                    |                             |
-| Form library         | **TBD** (shadcn's form recipe uses React Hook Form + Zod resolver; not installed)          |                             |
+| Form library         | **React Hook Form** + `@hookform/resolvers/zod`, validating with the shared Zod schemas    | `client/src/features/auth/` |
 | Charts               | **TBD** (none installed; shadcn charts use Recharts)                                       |                             |
 
 ## Design principles

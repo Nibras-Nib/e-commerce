@@ -12,7 +12,11 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: 'http://localhost:4000', changeOrigin: true },
+      // E2E points this at its own test server (playwright.config.ts); dev uses :4000.
+      '/api': {
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:4000',
+        changeOrigin: true,
+      },
     },
   },
 });

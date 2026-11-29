@@ -190,7 +190,7 @@ Then generate the client:
 npx prisma generate
 ```
 
-This creates `server/src/generated/prisma/`. Run it again after every schema change (`migrate dev` also runs it for you).
+This creates `server/src/generated/prisma/`. Run it again after every schema change and every `migrate dev`. Prisma 7's `migrate dev` no longer runs `generate` for you.
 
 ---
 

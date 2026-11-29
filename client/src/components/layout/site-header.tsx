@@ -3,6 +3,7 @@ import { ShoppingBag } from 'lucide-react';
 import { Link, NavLink } from 'react-router';
 
 import { Button } from '@/components/ui/button';
+import { AccountMenu } from '@/features/auth/account-menu';
 import { cn } from '@/lib/utils';
 
 export function SiteHeader(): JSX.Element {
@@ -13,7 +14,7 @@ export function SiteHeader(): JSX.Element {
           to="/products"
           className={({ isActive }) =>
             cn(
-              'w-16 text-sm decoration-gold-deep underline-offset-[6px] hover:underline',
+              'flex-1 text-sm decoration-gold-deep underline-offset-[6px] hover:underline',
               isActive && 'underline',
             )
           }
@@ -23,7 +24,8 @@ export function SiteHeader(): JSX.Element {
         <Link to="/" className="font-heading text-2xl font-medium tracking-[0.18em] uppercase">
           Jewelt
         </Link>
-        <div className="flex w-16 justify-end">
+        <div className="flex flex-1 items-center justify-end gap-2 sm:gap-4">
+          <AccountMenu />
           <Button asChild variant="ghost" size="icon-lg">
             <Link to="/cart" aria-label="Cart">
               <ShoppingBag className="size-5" />

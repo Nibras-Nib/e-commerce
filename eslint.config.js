@@ -8,7 +8,15 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['**/node_modules', '**/dist', '**/build', '**/coverage']),
+  globalIgnores([
+    '**/node_modules',
+    '**/dist',
+    '**/build',
+    '**/coverage',
+    'playwright-report',
+    'test-results',
+    'blob-report',
+  ]),
 
   // Base rules for every TS file in the monorepo
   {
@@ -45,9 +53,9 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
 
-  // Root config files
+  // Root config files and Playwright E2E specs: Node runtime
   {
-    files: ['*.js'],
+    files: ['*.{js,ts}', 'e2e/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
 

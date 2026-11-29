@@ -3,8 +3,11 @@ import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 
 import { StorefrontLayout } from '@/components/layout/storefront-layout';
+import { AuthProvider } from '@/features/auth/auth-provider';
 import { HomePage } from '@/pages/home-page';
+import { LoginPage } from '@/pages/login-page';
 import { NotFoundPage } from '@/pages/not-found-page';
+import { SignupPage } from '@/pages/signup-page';
 
 const router = createBrowserRouter([
   {
@@ -12,11 +15,17 @@ const router = createBrowserRouter([
     Component: StorefrontLayout,
     children: [
       { index: true, Component: HomePage },
+      { path: 'login', Component: LoginPage },
+      { path: 'signup', Component: SignupPage },
       { path: '*', Component: NotFoundPage },
     ],
   },
 ]);
 
 export default function App(): JSX.Element {
-  return <RouterProvider router={router} />;
+  return (
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  );
 }

@@ -91,7 +91,7 @@ res.cookie(AUTH_COOKIE, token, {
 
 - `JWT_SECRET` must be a long random value (at least 32 random bytes). The server refuses to start if it's missing or still `change-me`.
 - Verification **pins the algorithm** to `HS256` and rejects anything else, including `none`.
-- JWT library: **TBD** (`jose` or `jsonwebtoken`; neither is installed yet). Reading cookies needs `cookie-parser` (also not installed).
+- JWT library: **`jose`** (`server/src/lib/jwt.ts`). Cookies are read with `cookie-parser`. Passwords use **`bcryptjs`** (pure JS, same hashes as `bcrypt`, no native build). The auth cookie is named `auth_token`.
 
 ## Middleware
 
@@ -188,13 +188,13 @@ If the request carries a cart cookie, the guest cart is merged into the user's a
 - **XSS:** the token is httpOnly, so injected scripts can't read it. `helmet` sets security headers; a strict Content Security Policy is **TBD**.
 - **CSRF:** `SameSite=Lax` stops the browser from sending the cookie on cross-site `POST`, `PATCH` and `DELETE` requests. The API also accepts only `application/json` bodies, which a plain HTML form can't send. If the client and API ever end up on different sites, revisit this (a CSRF token would then be needed).
 - **CORS:** only `CLIENT_URL` is allowed, with `credentials: true` so the cookie is sent. Never combine `credentials: true` with a wildcard origin.
-- **Brute force and spam:** rate-limit `signup` and `login` per IP and per email, and `POST /api/v1/orders` per IP and per phone. Library and limits: **TBD**.
+- **Brute force and spam:** rate-limit `signup` and `login` per IP and per email, and `POST /api/v1/orders` per IP and per phone. Library: **`express-rate-limit`**. Signup and login: 10 requests per 15 minutes per IP (`server/src/middleware/rate-limit.ts`). Per-email and order limits: **TBD**.
 - **HTTPS:** required in production; the cookie is `Secure` there.
 - **Logging:** never log passwords, password hashes, tokens or the `Cookie` header.
 
 ## Not yet decided
 
-- JWT library (`jose` vs `jsonwebtoken`) and rate-limit library and limits.
+- Per-email login limits and the order-form rate limits.
 - Whether to move to short-lived access tokens plus rotating refresh tokens (needs a `refresh_tokens` table). The current design is a single token with a 7-day lifetime, revoked via `tokenVersion`.
 - Password reset and email verification flows.
 - Phone format rules and bot protection on the order form.
