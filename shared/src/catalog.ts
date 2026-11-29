@@ -57,3 +57,46 @@ export type ProductListQueryInput = z.input<typeof productListQuerySchema>;
 
 export const productListSchema = paginated(productSummarySchema);
 export type ProductList = z.infer<typeof productListSchema>;
+
+/** At or below this many left, a size shows "Only N left". Above it, no number is sent. */
+export const LOW_STOCK_THRESHOLD = 3;
+
+/** Route params of `GET /api/v1/products/:slug`. */
+export const productSlugParamsSchema = z.object({
+  slug: z
+    .string()
+    .min(1)
+    .max(120)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits and hyphens'),
+});
+export type ProductSlugParams = z.infer<typeof productSlugParamsSchema>;
+
+export const productImageSchema = z.object({
+  url: z.string().min(1),
+  alt: z.string().min(1),
+});
+export type ProductImage = z.infer<typeof productImageSchema>;
+
+/** One sellable size. Exact stock is never public: only `inStock`, and `onlyLeft` when low. */
+export const productVariantSchema = z.object({
+  id: z.uuid(),
+  size: z.string().min(1),
+  /** The effective price: the variant's override, or else the product price. */
+  priceCents: z.int().positive(),
+  inStock: z.boolean(),
+  onlyLeft: z.int().min(1).max(LOW_STOCK_THRESHOLD).optional(),
+});
+export type ProductVariant = z.infer<typeof productVariantSchema>;
+
+/** A product as shown on its own page: `GET /api/v1/products/:slug`. */
+export const productDetailSchema = z.object({
+  id: z.uuid(),
+  slug: z.string().min(1),
+  name: z.string().min(1),
+  category: categorySlugSchema,
+  description: z.string(),
+  priceCents: z.int().positive(),
+  images: z.array(productImageSchema),
+  variants: z.array(productVariantSchema),
+});
+export type ProductDetail = z.infer<typeof productDetailSchema>;

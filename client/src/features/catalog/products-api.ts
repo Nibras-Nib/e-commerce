@@ -1,4 +1,4 @@
-import type { ProductList, ProductListQuery } from '@ecommerce/shared';
+import type { ProductDetail, ProductList, ProductListQuery } from '@ecommerce/shared';
 
 import { apiFetch } from '@/lib/api-client';
 
@@ -18,4 +18,8 @@ export async function getProducts(
 ): Promise<ProductList> {
   const search = toProductListSearch(query).toString();
   return apiFetch<ProductList>(`/products${search ? `?${search}` : ''}`, { signal });
+}
+
+export async function getProduct(slug: string, signal?: AbortSignal): Promise<ProductDetail> {
+  return apiFetch<ProductDetail>(`/products/${encodeURIComponent(slug)}`, { signal });
 }
