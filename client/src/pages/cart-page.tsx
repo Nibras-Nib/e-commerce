@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { JSX } from 'react';
 import type { PlacedOrder } from '@ecommerce/shared';
+import { Link } from 'react-router';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,6 +14,18 @@ import { OrderConfirmation } from '@/features/checkout/order-confirmation';
 import { OrderForm } from '@/features/checkout/order-form';
 
 const PAGE = 'mx-auto max-w-7xl px-4 pt-8 pb-20 sm:px-6 md:pt-12 lg:px-8';
+/** Signed-in customers can jump to their order history from the cart; guests have none. */
+function MyOrdersLink(): JSX.Element {
+  return (
+    <Link
+      to="/orders"
+      className="text-sm whitespace-nowrap decoration-gold-deep underline-offset-[6px] hover:underline"
+    >
+      View my orders
+    </Link>
+  );
+}
+
 const COLUMNS = 'grid gap-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16';
 
 /** The cart is the checkout: review the pieces, then place a cash-on-delivery order. */
@@ -31,6 +44,11 @@ export function CartPage(): JSX.Element {
   if (placedOrder) {
     return (
       <div className={PAGE}>
+        {user && (
+          <div className="mb-8 flex justify-end">
+            <MyOrdersLink />
+          </div>
+        )}
         <OrderConfirmation order={placedOrder} isGuest={!user} />
       </div>
     );
@@ -73,6 +91,11 @@ export function CartPage(): JSX.Element {
     return (
       <div className={PAGE}>
         <h1 className="sr-only">Your cart</h1>
+        {user && (
+          <div className="flex justify-end">
+            <MyOrdersLink />
+          </div>
+        )}
         <CartEmptyState />
       </div>
     );
@@ -80,9 +103,12 @@ export function CartPage(): JSX.Element {
 
   return (
     <div className={PAGE}>
-      <h1 className="font-heading text-4xl font-medium tracking-[-0.01em] md:text-5xl">
-        Your cart
-      </h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-4">
+        <h1 className="font-heading text-4xl font-medium tracking-[-0.01em] md:text-5xl">
+          Your cart
+        </h1>
+        {user && <MyOrdersLink />}
+      </div>
       <div className={`${COLUMNS} mt-8`}>
         <div className="flex flex-col gap-8">
           <ul

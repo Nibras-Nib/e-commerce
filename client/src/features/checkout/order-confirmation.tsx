@@ -38,7 +38,7 @@ export function OrderConfirmation({ order, isGuest }: OrderConfirmationProps): J
         <p className="max-w-sm text-sm text-gold-soft/75">
           {isGuest
             ? 'Note it down. Quote it if you contact us, as you won’t be able to look this order up later.'
-            : 'Quote it if you contact us. You’ll also find this order in your account.'}
+            : 'Quote it if you contact us. You can follow it from your account at any time.'}
         </p>
       </section>
 
@@ -75,9 +75,16 @@ export function OrderConfirmation({ order, isGuest }: OrderConfirmationProps): J
       </section>
 
       <div className="flex flex-col items-center gap-4 text-center">
-        <Button asChild className="rounded-full">
-          <Link to="/products">Keep shopping</Link>
-        </Button>
+        <div className="flex flex-wrap justify-center gap-3">
+          {!isGuest && (
+            <Button asChild variant="outline" className="rounded-full">
+              <Link to={`/orders/${order.orderNumber}`}>Track this order</Link>
+            </Button>
+          )}
+          <Button asChild className="rounded-full">
+            <Link to="/products">Keep shopping</Link>
+          </Button>
+        </div>
         {isGuest && (
           <p className="text-sm text-muted-foreground">
             <Link to="/signup" className="text-foreground underline underline-offset-4">
