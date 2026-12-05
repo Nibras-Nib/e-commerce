@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { AUTH_COOKIE } from '../lib/auth-cookie.js';
 import { readCookie } from '../lib/cookies.js';
-import { UnauthorizedError } from '../lib/errors.js';
+import { ForbiddenError, UnauthorizedError } from '../lib/errors.js';
 import { verifyAuthToken } from '../lib/jwt.js';
 import { findUserAuthState } from '../models/user-model.js';
 
@@ -30,5 +30,15 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   const user = await authenticate(req);
   if (!user) throw new UnauthorizedError();
   req.user = user;
+  next();
+}
+
+/**
+ * 403 unless the signed-in user is an admin. Runs after requireAuth; the role was just read from
+ * the database, so a removed admin loses access on their next request (docs/auth.md).
+ */
+export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.user) throw new UnauthorizedError();
+  if (req.user.role !== 'ADMIN') throw new ForbiddenError();
   next();
 }

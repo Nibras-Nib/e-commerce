@@ -1,8 +1,10 @@
 import type { JSX } from 'react';
-import { createBrowserRouter } from 'react-router';
+import { Navigate, createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 
+import { AdminLayout } from '@/components/layout/admin-layout';
 import { StorefrontLayout } from '@/components/layout/storefront-layout';
+import { RequireAdmin } from '@/features/admin/require-admin';
 import { AuthProvider } from '@/features/auth/auth-provider';
 import { CartProvider } from '@/features/cart/cart-provider';
 import { CartPage } from '@/pages/cart-page';
@@ -15,6 +17,11 @@ import { LoginPage } from '@/pages/login-page';
 import { NotFoundPage } from '@/pages/not-found-page';
 import { ProductDetailPage } from '@/pages/product-detail-page';
 import { SignupPage } from '@/pages/signup-page';
+import { AdminOrderDetailPage } from '@/pages/admin/admin-order-detail-page';
+import { AdminOrdersPage } from '@/pages/admin/admin-orders-page';
+import { AdminProductEditPage } from '@/pages/admin/admin-product-edit-page';
+import { AdminProductNewPage } from '@/pages/admin/admin-product-new-page';
+import { AdminProductsPage } from '@/pages/admin/admin-products-page';
 
 const router = createBrowserRouter([
   {
@@ -44,6 +51,23 @@ const router = createBrowserRouter([
       { path: 'login', Component: LoginPage },
       { path: 'signup', Component: SignupPage },
       { path: '*', Component: NotFoundPage },
+    ],
+  },
+  {
+    // The admin area has its own shell. RequireAdmin is display only; the API enforces the role.
+    path: '/admin',
+    element: (
+      <RequireAdmin>
+        <AdminLayout />
+      </RequireAdmin>
+    ),
+    children: [
+      { index: true, element: <Navigate to="orders" replace /> },
+      { path: 'orders', Component: AdminOrdersPage },
+      { path: 'orders/:orderNumber', Component: AdminOrderDetailPage },
+      { path: 'products', Component: AdminProductsPage },
+      { path: 'products/new', Component: AdminProductNewPage },
+      { path: 'products/:id', Component: AdminProductEditPage },
     ],
   },
 ]);

@@ -2,7 +2,7 @@ import { placeOrderBodySchema } from '@ecommerce/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 
-import { RateLimitError } from '../lib/errors.js';
+import { RateLimitError, UnauthorizedError } from '../lib/errors.js';
 
 function rateLimitHandler(_req: Request, _res: Response, next: NextFunction): void {
   next(new RateLimitError());
@@ -54,4 +54,21 @@ export const orderPhoneRateLimit = rateLimit({
   },
   handler: (_req, _res, next) =>
     next(new RateLimitError('Too many orders for this phone number. Please try again later.')),
+});
+
+/**
+ * Admin photo uploads: 60 per 15 minutes per admin. Each upload holds up to 8 MB in memory and
+ * uses Cloudinary quota, so even a trusted account gets a ceiling. Runs after requireAuth.
+ */
+export const adminUploadRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator(req: Request): string {
+    if (!req.user) throw new UnauthorizedError();
+    return `admin-upload:${req.user.id}`;
+  },
+  handler: (_req, _res, next) =>
+    next(new RateLimitError('Too many uploads. Please wait a few minutes and try again.')),
 });

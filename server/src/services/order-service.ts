@@ -130,7 +130,7 @@ export function toOrderDetail(row: OrderDetailRow): OrderDetail {
         quantity: item.quantity,
         lineTotalCents: item.unitPriceCents * item.quantity,
         productSlug: forSale ? product.slug : null,
-        imageUrl: forSale ? (product.images[0]?.url ?? null) : null,
+        imageUrl: forSale ? (product.media[0]?.url ?? null) : null,
       };
     }),
     subtotalCents: row.subtotalCents,

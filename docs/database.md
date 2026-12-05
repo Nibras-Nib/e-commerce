@@ -82,23 +82,27 @@ Payment is **cash on delivery** for now; SSLCommerz online payment is planned (s
 ## Data model
 
 ```
-User 0..1───* Cart 1───* CartItem *───1 ProductVariant *───1 Product 1───* ProductImage
+User 0..1───* Cart 1───* CartItem *───1 ProductVariant *───1 Product 1───* ProductMedia
+                                                                 *
+                                                                 │
+                                                              1 Category
   │                                             │
   └──0..1───* Order 1───* OrderItem *───────────┘ (nullable, kept for reference)
 
 A cart belongs to a user OR a guest token. An order has a user only if it was placed while signed in.
 ```
 
-| Model                                                                         | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `User`                                                                        | Account. `role` is `CUSTOMER` or `ADMIN`. Sign-up always creates a `CUSTOMER` and never accepts `role` from the request; only a seed script or an admin action makes an `ADMIN`.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| category, base price, `isActive` (archived products are hidden, not deleted). |
-| `ProductImage`                                                                | An image of a product: `url`, `alt` text and `position` (unique per product; `0` is the image shown on product cards). Deleted with its product.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `ProductVariant`                                                              | One sellable size of a product, with its own SKU, stock and optional price override. Its price is `priceOverrideCents ?? product.priceCents`. A separate row per size lets Postgres lock and decrement one size's stock atomically. Sizing: rings use US sizes 5–12; every other category is sized by length in cm. Categories: `rings`, `earrings`, `necklaces`, `bracelets`, `bangles`, `belly-chains`, `anklets`, `combos` (bangles by inner circumference in cm; combos are sets sold as `One size`) (`categorySlugSchema` in `shared/src/catalog.ts`); stored in `Product.category` (the `Category` enum, mapped to the same slugs). |
-| `Cart`                                                                        | A cart owned by **either** a user (`userId`) **or** a guest (`guestTokenHash`), never both. `status` is `ACTIVE`, `CHECKED_OUT` or `ABANDONED`. At most one `ACTIVE` cart per user and per guest token.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `CartItem`                                                                    | A variant and quantity in a cart.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Order`                                                                       | A placed order: unique human-readable `orderNumber` (the order ID shown to the customer and quoted on support calls), status, contact name, phone, optional email, shipping address, optional customer note, internal support note, subtotal, shipping and total. `userId` is set for signed-in customers and `NULL` for guests.                                                                                                                                                                                                                                                                                                          |
-| `OrderItem`                                                                   | A line of an order, with a **snapshot** of the product name, size and unit price at checkout.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Model            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `User`           | Account. `role` is `CUSTOMER` or `ADMIN`. Sign-up always creates a `CUSTOMER` and never accepts `role` from the request; only a seed script or an admin action makes an `ADMIN`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `Category`       | A storefront category, managed by admins: `slug` (used in URLs and the API), display `name`, optional `description`, `position` (menu order), `isActive` (hidden from the storefront when false) and an optional Cloudinary cover image. A category that still has products can't be deleted (`Restrict`); hide it instead.                                                                                                                                                                                                                                                                                                                                              |
+| `Product`        | Name, slug, description, category (`categoryId`), base price, `isActive` (archived products are hidden, not deleted).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `ProductMedia`   | A photo or video of a product (`type`: `IMAGE` or `VIDEO`): Cloudinary `publicId` and `version`, `url`, `alt` text, `position` (unique per product; `0` is the product card image and must be a photo), plus `width`, `height`, `durationMs` (videos), `bytes` and `format` read from Cloudinary. The old local seed images have no `publicId` and use `url` as is. Deleted with its product. See [cloudinary.md](cloudinary.md).                                                                                                                                                                                                                                        |
+| `ProductVariant` | One sellable size of a product, with its own SKU, stock and optional price override. Its price is `priceOverrideCents ?? product.priceCents`. A separate row per size lets Postgres lock and decrement one size's stock atomically. Sizing: rings use US sizes 5–12; every other category is sized by length in cm. Categories: `rings`, `earrings`, `necklaces`, `bracelets`, `bangles`, `belly-chains`, `anklets`, `combos` (bangles by inner circumference in cm; combos are sets sold as `One size`). They're rows in the `categories` table; until admins can add new ones, the API still accepts only the slugs in `categorySlugSchema` (`shared/src/catalog.ts`). |
+| `Cart`           | A cart owned by **either** a user (`userId`) **or** a guest (`guestTokenHash`), never both. `status` is `ACTIVE`, `CHECKED_OUT` or `ABANDONED`. At most one `ACTIVE` cart per user and per guest token.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `CartItem`       | A variant and quantity in a cart.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `Order`          | A placed order: unique human-readable `orderNumber` (the order ID shown to the customer and quoted on support calls), status, contact name, phone, optional email, shipping address, optional customer note, internal support note, subtotal, shipping and total. `userId` is set for signed-in customers and `NULL` for guests.                                                                                                                                                                                                                                                                                                                                         |
+| `OrderItem`      | A line of an order, with a **snapshot** of the product name, size and unit price at checkout.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### Why order items snapshot
 
@@ -123,14 +127,9 @@ enum Role {
   ADMIN
 }
 
-// Mirrors categorySlugSchema in shared/src/catalog.ts; stored as the slug.
-enum Category {
-  RINGS        @map("rings")
-  EARRINGS     @map("earrings")
-  NECKLACES    @map("necklaces")
-  BRACELETS    @map("bracelets")
-  BELLY_CHAINS @map("belly-chains")
-  ANKLETS      @map("anklets")
+enum MediaType {
+  IMAGE
+  VIDEO
 }
 
 enum CartStatus {
@@ -176,38 +175,64 @@ model User {
   @@map("users")
 }
 
+model Category {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique // format CHECK in the migration
+  name          String
+  description   String?
+  position      Int      @default(0) // order in the category tray and footer
+  isActive      Boolean  @default(true) @map("is_active")
+  imagePublicId String?  @map("image_public_id") // optional cover image in Cloudinary
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  products Product[]
+
+  @@index([isActive, position]) // storefront category list
+  @@map("categories")
+}
+
 model Product {
   id          String   @id @default(uuid()) @db.Uuid
   name        String
   slug        String   @unique
   description String
-  category    Category
+  categoryId  String   @map("category_id") @db.Uuid
   priceCents  Int      @map("price_cents") // base price
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
+  category Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   variants ProductVariant[]
-  images   ProductImage[]
+  media    ProductMedia[]
 
-  @@index([isActive, createdAt]) // catalog listing
-  @@index([category, isActive])  // category pages
+  @@index([isActive, createdAt])  // catalog listing
+  @@index([categoryId, isActive]) // category pages; also indexes category_id
   @@map("products")
 }
 
-model ProductImage {
-  id        String   @id @default(uuid()) @db.Uuid
-  productId String   @map("product_id") @db.Uuid
-  url       String
-  alt       String
-  position  Int      @default(0) // 0 = the image on product cards
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+model ProductMedia {
+  id         String    @id @default(uuid()) @db.Uuid
+  productId  String    @map("product_id") @db.Uuid
+  type       MediaType @default(IMAGE)
+  publicId   String?   @unique @map("public_id") // Cloudinary; NULL only for the old local seed images
+  version    Int?      // Cloudinary version, used in delivery URLs
+  url        String    // Cloudinary secure_url, or a local path for seed rows
+  alt        String
+  position   Int       @default(0) // 0 = the product card image; must be an IMAGE
+  width      Int?
+  height     Int?
+  durationMs Int?      @map("duration_ms") // videos only
+  bytes      Int?
+  format     String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([productId, position]) // also serves as the index on product_id
-  @@map("product_images")
+  @@map("product_media")
 }
 
 model ProductVariant {
@@ -320,7 +345,7 @@ Prisma's schema language has no `CHECK` constraints or partial unique indexes, a
 2. Edit the generated `migration.sql`.
 3. Run `npx prisma migrate dev` to apply it.
 
-```sql
+````sql
 -- citext must exist before the users table is created: put this at the top of the first migration.
 CREATE EXTENSION IF NOT EXISTS citext;
 
@@ -365,7 +390,234 @@ ALTER TABLE orders
   ADD CONSTRAINT orders_contact_name_not_blank CHECK (btrim(contact_name) <> ''),
   ADD CONSTRAINT orders_contact_phone_not_blank CHECK (btrim(contact_phone) <> ''),
   ADD CONSTRAINT orders_shipping_address_not_blank CHECK (btrim(shipping_address) <> '');
+
+-- Categories (migration 20261206013000_cloudinary_media_and_categories).
+ALTER TABLE categories
+  ADD CONSTRAINT categories_slug_format CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*
+
+Prisma doesn't know about these objects, so `prisma db pull` and schema diffs won't show them. Never "fix" drift by deleting them, and check new migrations don't drop them.
+
+## Indexes
+
+Postgres indexes primary keys and unique constraints automatically, but **not foreign keys**. Every foreign key used in a `WHERE` or join needs its own index (or must be the leading column of another one).
+
+| Index                                            | Serves                                                            |
+| ------------------------------------------------ | ----------------------------------------------------------------- |
+| `users (email)` unique                           | Login and sign-up lookups                                         |
+| `products (slug)` unique                         | Product page by URL                                               |
+| `products (is_active, created_at)`               | Catalog listing of active products                                |
+| `products (category_id, is_active)`              | Category pages; FK `category_id`                                  |
+| `categories (slug)` unique                       | Category by URL slug                                              |
+| `categories (is_active, position)`               | Storefront category list in menu order                            |
+| `product_media (product_id, position)` unique    | A product's media in order; FK `product_id`                       |
+| `product_media (public_id)` unique               | One Cloudinary file attached once; lookup on delete               |
+| `orders (user_id, created_at DESC)`              | A customer's order history, newest first                          |
+| `orders (status, created_at)`                    | Support queue (`PENDING`, oldest first) and admin lists by status |
+| `orders (payment_status, status)`                | Reconciling delivered-but-unpaid COD orders                       |
+| `product_variants (product_id, size)` unique     | Variants of a product; FK `product_id`; no duplicate sizes        |
+| `product_variants (sku)` unique                  | Lookup by SKU; no duplicate SKUs                                  |
+| `carts (user_id, status)`                        | FK `user_id`; a user's carts by status                            |
+| `carts (user_id) WHERE status = 'ACTIVE'` unique | The current cart; one-active rule                                 |
+| `carts (guest_token_hash)` unique                | Finding a guest's cart from their cookie                          |
+| `carts (status, updated_at)`                     | Cleaning up stale guest carts                                     |
+| `orders (order_number)` unique                   | Support looks up an order by the number the customer reads out    |
+| `orders (contact_phone, created_at DESC)`        | Support looks up a caller's orders by phone, newest first         |
+| `cart_items (cart_id, variant_id)` unique        | Items in a cart; FK `cart_id`                                     |
+| `cart_items (variant_id)`                        | FK `variant_id`; cascades from variants                           |
+| `order_items (order_id)`                         | Items in an order; FK `order_id`                                  |
+| `order_items (variant_id)`                       | FK `variant_id`; `SET NULL` on variant delete                     |
+
+When a new query filters or sorts on a column that isn't covered, check it with `EXPLAIN ANALYZE` and add an index in the same change if it needs one.
+
+## Access control in queries
+
+### Customers and guests: ownership lives in the `WHERE` clause
+
+Every customer query includes the signed-in user's id, **taken from `req.user.id`** (set by the auth middleware after verifying the JWT; see [auth.md](auth.md)), never from the request body, params or query string. The ownership check is part of the query itself, not a separate step after fetching.
+
+```ts
+// Good: ownership is part of the query.
+const order = await prisma.order.findFirst({
+  where: { id: orderId, userId: req.user.id },
+  include: { items: true },
+});
+if (!order) throw new NotFoundError('Order not found');
+
+// Bad: fetches anyone's order, then checks. Easy to forget the check.
+const order = await prisma.order.findUnique({ where: { id: orderId } });
+````
+
+- Customer-facing model and service functions take `userId` as their **first argument** (`getMyOrder(userId, orderId)`), so a missing scope stands out in code review.
+- Use `findFirst` with `{ id, userId }`, not `findUnique({ where: { id } })`.
+- For writes, use `updateMany` / `deleteMany` with the same `where` and treat `count === 0` as not found.
+- For child rows, filter through the parent: `prisma.cartItem.deleteMany({ where: { id: itemId, cart: { userId } } })`.
+- **Guest carts** are scoped the same way, by the hash of the cart cookie. The `resolveCartOwner` middleware sets `req.cartOwner` once per request, `{ userId }` when signed in or `{ guestTokenHash }` for a guest (see [auth.md](auth.md)), and every cart query puts that owner in its `where`: `where: { ...owner, status: 'ACTIVE' }`.
+- **Guest orders** have no `userId`, and **guests cannot view or track past orders**: there is no guest order history and no lookup by phone, email or order ID. A guest sees the order only in the response to placing it. Customer order history shows only orders with their `userId`. To follow up, a guest waits for the support call or contacts support with their order ID.
+- **Someone else's record returns the same 404 as a missing one.** Never return 403 for another user's id, since that confirms the record exists.
+
+### Admins: role is checked before the query
+
+Admin routes are gated by middleware that checks `req.user.role === 'ADMIN'` and rejects the request before any query runs: `401` with no valid token, `403` for a signed-in non-admin. Admin queries then filter by whatever the admin asked for (status, date, customer), not by ownership.
+
+```ts
+// server/src/middleware/require-admin.ts
+// Runs after requireAuth, which verifies the JWT and loads req.user from the database.
+export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.user) return next(new UnauthorizedError());
+  if (req.user.role !== 'ADMIN') return next(new ForbiddenError());
+  next();
+}
+
+// server/src/routes/admin-order-routes.ts
+router.get('/api/v1/admin/orders', requireAuth, requireAdmin, adminOrderController.list);
 ```
+
+- The role comes from the `users` row that `requireAuth` loads on every request, not from the JWT (which carries only the user id) and never from the client. Role changes take effect on the next request.
+- Admin and customer code paths stay separate: keep admin functions in their own files (e.g. `admin-order-service.ts`) and never add an "if admin, skip the userId filter" branch to a customer query.
+
+## Checkout transaction
+
+Submitting the order form on the cart page turns the active cart into a `PENDING` order in **one transaction**, so either everything happens or nothing does. It works the same for guests and signed-in customers; only the cart owner differs.
+
+1. Load the owner's `ACTIVE` cart (by `userId` or `guestTokenHash`) with its items, variants and products.
+2. For each item, decrement stock **only if enough remains**, in a single conditional `UPDATE`. If no row is updated, stock ran out: throw, and the whole transaction rolls back.
+3. Compute subtotal, shipping and total from current prices, in cents, on the server. Never trust a price or total sent by the client.
+4. Create the `Order` with the Zod-validated contact details (name, phone, optional email, address, note), `userId` if signed in, and its `OrderItem` rows with the name, size and unit-price snapshot.
+5. Mark the cart `CHECKED_OUT`.
+
+```ts
+// owner is { userId } or { guestTokenHash }, from req.cartOwner
+export async function placeOrder(owner: CartOwner, contact: OrderContact) {
+  return prisma.$transaction(async (tx) => {
+    const cart = await tx.cart.findFirst({
+      where: { ...owner, status: 'ACTIVE' },
+      include: { items: { include: { variant: { include: { product: true } } } } },
+    });
+    if (!cart || cart.items.length === 0) throw new BadRequestError('Cart is empty');
+
+    for (const item of cart.items) {
+      if (!item.variant.product.isActive) {
+        throw new ConflictError(`${item.variant.product.name} is no longer available`);
+      }
+      // Atomic check-and-decrement: two concurrent checkouts can't both take the last unit.
+      const { count } = await tx.productVariant.updateMany({
+        where: { id: item.variantId, stock: { gte: item.quantity } },
+        data: { stock: { decrement: item.quantity } },
+      });
+      if (count === 0) throw new ConflictError(`Not enough stock for ${item.variant.product.name}`);
+    }
+
+    const lines = cart.items.map((item) => ({
+      variantId: item.variantId,
+      productName: item.variant.product.name,
+      size: item.variant.size,
+      unitPriceCents: item.variant.priceOverrideCents ?? item.variant.product.priceCents,
+      quantity: item.quantity,
+    }));
+    const subtotalCents = lines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);
+    const shippingCents = 0; // flat-rate/free for now; computed server-side when shipping rules exist
+
+    const order = await tx.order.create({
+      data: {
+        userId: 'userId' in owner ? owner.userId : null,
+        contactName: contact.name,
+        contactPhone: contact.phone,
+        contactEmail: contact.email ?? null,
+        shippingAddress: contact.address,
+        customerNote: contact.note ?? null,
+        subtotalCents,
+        shippingCents,
+        totalCents: subtotalCents + shippingCents,
+        items: { create: lines },
+      },
+      include: { items: true },
+    });
+
+    await tx.cart.update({ where: { id: cart.id }, data: { status: 'CHECKED_OUT' } });
+    return order;
+  });
+}
+```
+
+The `stock >= 0` `CHECK` constraint backs this up: even if a future code path decrements without the condition, Postgres refuses to let stock go negative.
+
+Stock is **reserved when the order is placed**, before the support call, so two customers can't be promised the same last item.
+
+### After the order: support status changes
+
+Order status follows the fixed transitions in [payments.md](payments.md): for COD, `PENDING → PROCESSING → SHIPPED → DELIVERED`; `CANCELLED` from `PENDING`, `PAID` or `PROCESSING`. `PENDING → PAID` happens only for SSLCommerz, from a verified IPN. The service rejects any other transition. Payment status changes separately (an admin marks a delivered COD order `PAID`).
+
+- **Cancelling puts the stock back** in the same transaction as the status change: for each order item with a `variantId`, increment that variant's stock by the quantity.
+- Update the status with a conditional write (`updateMany({ where: { id, status: expectedStatus } })`) so two support agents acting at once can't both cancel or ship the same order.
+- `supportNote` records the call outcome (e.g. "No answer, try again at 5pm").
+
+### Guest cart merge on login
+
+When a guest signs in or signs up while holding a guest cart, one transaction moves its items into the user's `ACTIVE` cart (creating one if needed): quantities for the same variant are added together, capped at `min(stock, MAX_LINE_QUANTITY)` (10), and lines whose product is archived or sold out are dropped. The guest cart is then marked `ABANDONED` and the cart cookie is cleared (`mergeGuestCart` in `server/src/services/cart-service.ts`).
+
+The guest cart cookie is a session cookie, so it ends when the browser closes. Guest carts left behind that way (`ACTIVE`, no recent update) are cleaned up by a scheduled job. Retention period and job runner: **TBD**.
+
+## Migrations and seeding
+
+Run these from `server/`:
+
+| Task                                                      | Command                                                |
+| --------------------------------------------------------- | ------------------------------------------------------ |
+| Create and apply a migration in development               | `npx prisma migrate dev --name <change>`               |
+| Create a migration to hand-edit (CHECKs, partial indexes) | `npx prisma migrate dev --create-only --name <change>` |
+| Apply migrations in production / CI                       | `npx prisma migrate deploy`                            |
+| Regenerate the client after a schema change               | `npx prisma generate`                                  |
+| Seed the placeholder catalog (one product per photo)      | `npx prisma db seed`                                   |
+
+- Commit every migration. Never edit a migration that has already been applied anywhere; write a new one instead.
+- Never run `prisma db push` against a shared or production database. It skips migration history and can drop the hand-written constraints above.
+- The seed script is the only place outside an admin action that creates an `ADMIN` user (not done yet).
+- **Placeholder catalog:** `npm run catalog:import -w @ecommerce/server -- "<photo folder>"` converts the store photos (one sub-folder per category) to WebP in `client/public/images/products/<category>/` and writes `prisma/seed-data/catalog-manifest.json`. `prisma/seed.ts` then upserts one product per photo with placeholder names, prices, sizes and stock, so it is safe to re-run. Categories are upserted by slug (existing rows are left as admins edited them). Each product gets 3 images (`ProductMedia` rows): its own photo at position 0, then the next two photos of its category as **placeholders** (they show other pieces; replace them with real per-product photos before launch). Replace all of this with real product data once the admin product UI exists.
+
+## Optional: Row-Level Security
+
+Row-Level Security (RLS) can enforce ownership a second time, inside Postgres, in case a query ever forgets the `userId` filter. It is **not a replacement** for filtering in queries.
+
+The idea: at the start of each request's transaction, the server sets the current user id on the connection, and policies only expose matching rows.
+
+```sql
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders FORCE ROW LEVEL SECURITY; -- applies to the table owner too
+
+CREATE POLICY orders_owner ON orders
+  USING (user_id = current_setting('app.user_id', true)::uuid
+         OR current_setting('app.role', true) = 'ADMIN');
+```
+
+```ts
+await prisma.$transaction(async (tx) => {
+  await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true), set_config('app.role', ${role}, true)`;
+  // ...queries in this transaction now see only this user's rows
+});
+```
+
+Things to know before adopting it:
+
+- The setting must be **transaction-local** (`set_config(..., true)`), because pooled connections are shared between requests. A session-level setting would leak to the next request on that connection.
+- Every query that touches an RLS table must run inside such a transaction, which adds overhead and code.
+- The app must connect as a role that is not a superuser and does not have `BYPASSRLS`. Migrations can run as a separate, privileged role.
+- Child tables (`order_items`, `cart_items`) need policies that join to their parent.
+  ),
+  ADD CONSTRAINT categories_name_not_blank CHECK (btrim(name) <> ''),
+  ADD CONSTRAINT categories_position_non_negative CHECK (position >= 0);
+
+-- Product media: the card image is a photo, videos always live in Cloudinary.
+ALTER TABLE product_media
+ADD CONSTRAINT product_media_card_is_image CHECK (position <> 0 OR type = 'IMAGE'),
+ADD CONSTRAINT product_media_video_has_public_id CHECK (type = 'IMAGE' OR public_id IS NOT NULL),
+ADD CONSTRAINT product_media_duration_video_only CHECK (duration_ms IS NULL OR type = 'VIDEO'),
+ADD CONSTRAINT product_media_position_non_negative CHECK (position >= 0),
+ADD CONSTRAINT product_media_positive_numbers CHECK (
+(width IS NULL OR width > 0) AND (height IS NULL OR height > 0)
+AND (duration_ms IS NULL OR duration_ms > 0) AND (bytes IS NULL OR bytes > 0)
+AND (version IS NULL OR version > 0));
+
+````
 
 Prisma doesn't know about these objects, so `prisma db pull` and schema diffs won't show them. Never "fix" drift by deleting them, and check new migrations don't drop them.
 
@@ -412,7 +664,7 @@ if (!order) throw new NotFoundError('Order not found');
 
 // Bad: fetches anyone's order, then checks. Easy to forget the check.
 const order = await prisma.order.findUnique({ where: { id: orderId } });
-```
+````
 
 - Customer-facing model and service functions take `userId` as their **first argument** (`getMyOrder(userId, orderId)`), so a missing scope stands out in code review.
 - Use `findFirst` with `{ id, userId }`, not `findUnique({ where: { id } })`.

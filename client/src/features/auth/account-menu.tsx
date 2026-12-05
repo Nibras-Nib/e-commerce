@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { JSX } from 'react';
-import { ChevronDown, LogOut } from 'lucide-react';
+import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 
 import {
@@ -66,6 +66,18 @@ export function AccountMenu(): JSX.Element | null {
           <span className="truncate text-xs text-muted-foreground">{user.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {/* Display only: the admin API checks the role itself (docs/admin.md). */}
+        {user.role === 'ADMIN' ? (
+          <>
+            <DropdownMenuItem asChild>
+              <Link to="/admin">
+                <ShieldCheck aria-hidden="true" />
+                Admin
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuItem disabled={loggingOut} onSelect={() => void handleLogout()}>
           <LogOut aria-hidden="true" />
           {loggingOut ? 'Logging out…' : 'Log out'}

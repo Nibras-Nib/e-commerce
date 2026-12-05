@@ -22,11 +22,19 @@ function isApiResponse(value: unknown): value is ApiResponse<unknown> {
 }
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Sent as JSON, except FormData (a file upload), which goes as multipart. */
   body?: unknown;
   /** Cancels the request, e.g. when a newer one replaces it. */
   signal?: AbortSignal;
 };
+
+function toRequestBody(body: unknown): { body?: BodyInit; headers?: HeadersInit } {
+  if (body === undefined) return {};
+  // The browser sets the multipart Content-Type, boundary included.
+  if (body instanceof FormData) return { body };
+  return { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } };
+}
 
 /** Calls the API with the auth cookie and unwraps the `{ success, data | error }` envelope. */
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -34,8 +42,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     method: options.method ?? 'GET',
     credentials: 'include',
     signal: options.signal,
-    headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    ...toRequestBody(options.body),
   });
 
   let payload: unknown = null;

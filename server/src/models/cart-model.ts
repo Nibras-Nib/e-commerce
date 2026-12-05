@@ -25,7 +25,7 @@ const cartSelect = {
               slug: true,
               priceCents: true,
               isActive: true,
-              images: { where: { position: 0 }, take: 1, select: { url: true, alt: true } },
+              media: { where: { position: 0 }, take: 1, select: { url: true, alt: true } },
             },
           },
         },

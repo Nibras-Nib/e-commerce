@@ -1,7 +1,6 @@
 import type { CategorySlug, ProductSort } from '@ecommerce/shared';
 
 import type { Prisma } from '../generated/prisma/client.js';
-import { toDbCategory } from '../lib/category.js';
 import { prisma } from '../lib/prisma.js';
 
 /** Only what a product card needs: the card image and each size's stock. */
@@ -9,9 +8,10 @@ const productCardSelect = {
   id: true,
   slug: true,
   name: true,
-  category: true,
+  category: { select: { slug: true } },
   priceCents: true,
-  images: { where: { position: 0 }, take: 1, select: { url: true, alt: true } },
+  // Position 0 is always a photo (CHECK product_media_card_is_image).
+  media: { where: { position: 0 }, take: 1, select: { url: true, alt: true } },
   variants: { orderBy: { sku: 'asc' }, select: { size: true, stock: true } },
 } as const satisfies Prisma.ProductSelect;
 
@@ -24,15 +24,22 @@ const ORDER_BY: Record<ProductSort, Prisma.ProductOrderByWithRelationInput[]> = 
   'price-desc': [{ priceCents: 'desc' }, { id: 'asc' }],
 };
 
-/** Everything the product page needs: all images in order and each size's stock and price. */
+/**
+ * Everything the product page needs: its photos in order and each size's stock and price.
+ * Videos are left out until the gallery can play them.
+ */
 const productDetailSelect = {
   id: true,
   slug: true,
   name: true,
-  category: true,
+  category: { select: { slug: true } },
   description: true,
   priceCents: true,
-  images: { orderBy: { position: 'asc' }, select: { url: true, alt: true } },
+  media: {
+    where: { type: 'IMAGE' },
+    orderBy: { position: 'asc' },
+    select: { url: true, alt: true },
+  },
   variants: {
     orderBy: { sku: 'asc' },
     select: { id: true, size: true, stock: true, priceOverrideCents: true },
@@ -62,7 +69,7 @@ export async function listActiveProducts(
 ): Promise<{ rows: ProductCardRow[]; total: number }> {
   const where: Prisma.ProductWhereInput = {
     isActive: true,
-    ...(input.category ? { category: toDbCategory(input.category) } : {}),
+    ...(input.category ? { category: { slug: input.category } } : {}),
   };
 
   const [rows, total] = await prisma.$transaction([

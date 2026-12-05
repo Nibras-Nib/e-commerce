@@ -49,6 +49,17 @@ export class ConflictError extends AppError {
   }
 }
 
+/** A 409 tied to form fields (a slug or SKU already in use), so the form can show it inline. */
+export class FieldConflictError extends AppError {
+  constructor(
+    message: string,
+    code: ErrorCode,
+    readonly details: FieldIssue[],
+  ) {
+    super(message, 409, code);
+  }
+}
+
 export class UnsupportedMediaTypeError extends AppError {
   constructor() {
     super('Send the request body as JSON.', 415, 'UNSUPPORTED_MEDIA_TYPE');

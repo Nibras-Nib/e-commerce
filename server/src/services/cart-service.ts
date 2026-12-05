@@ -56,7 +56,7 @@ export function toCart(row: CartRow): Cart {
   const items: CartLine[] = row.items.map((item) => {
     const { variant } = item;
     const { product } = variant;
-    const image = product.images[0] ?? FALLBACK_IMAGE;
+    const image = product.media[0] ?? FALLBACK_IMAGE;
     const unitPriceCents = variant.priceOverrideCents ?? product.priceCents;
     const maxQuantity = maxQuantityFor(variant);
     return {

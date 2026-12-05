@@ -124,7 +124,7 @@ const orderDetailSelect = {
             select: {
               slug: true,
               isActive: true,
-              images: { where: { position: 0 }, take: 1, select: { url: true } },
+              media: { where: { position: 0 }, take: 1, select: { url: true } },
             },
           },
         },

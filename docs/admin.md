@@ -11,15 +11,15 @@ Anyone can change client code, so the client check is never relied on. Every adm
 
 ## Who is an admin
 
-- A user whose `role` is `ADMIN` ([database.md](database.md)). Sign-up always creates `CUSTOMER`s; the first admin comes from the seed script.
+- A user whose `role` is `ADMIN` ([database.md](database.md)). Sign-up always creates `CUSTOMER`s. To make an existing account an admin, run `npm run admin:promote -w @ecommerce/server -- <email>`. It also bumps the account's `tokenVersion`, so the person signs in again with the new role.
 - The role is read from the database on every request, so removing someone's admin role takes effect on their next request, without waiting for their token to expire.
-- Admin user management (listing users, promoting or demoting admins) in the UI: **TBD**. Until then, roles change through the seed script or directly in the database.
+- Admin user management (listing users, promoting or demoting admins) in the UI: **TBD**. Until then, roles change through the promote script or directly in the database.
 
 ## Server side
 
-- Every admin endpoint lives under **`/api/v1/admin/*`**, and that whole router is mounted behind `requireAuth` and `requireAdmin`. An admin endpoint is never added outside that prefix, and a customer endpoint never "also allows admins".
+- Every admin endpoint lives under **`/api/v1/admin/*`**, in **one router**, `server/src/routes/admin-routes.ts`, which runs `requireAuth` and `requireAdmin` before anything else. The project's `.claude/hooks/admin-route-reminder.mjs` hook watches that file and reminds Claude to confirm both are attached whenever it changes, so keep every admin route there. An admin endpoint is never added outside that prefix, and a customer endpoint never "also allows admins".
 - `401` without a valid token, `403` for a signed-in non-admin, both before any controller runs.
-- Admin code is kept in its own files (`admin-product-controller.ts`, `admin-order-service.ts`, …), so it can't be imported into customer routes by accident ([database.md](database.md)).
+- Admin code is kept in its own files (`admin-order-controller.ts`, `admin-product-service.ts`, `admin-order-model.ts`, …), so it can't be imported into customer routes by accident ([database.md](database.md)).
 - Admin queries aren't scoped by ownership: admins see all orders, guests' included. They're still validated with shared Zod schemas ([errors-and-validation.md](errors-and-validation.md)) and follow the same business rules as everything else (status transitions, stock can't go negative).
 - Full endpoint list: [api.md](api.md).
 
@@ -29,29 +29,29 @@ Anyone can change client code, so the client check is never relied on. Every adm
 - A route guard on the group checks the current user from `AuthProvider`:
   - Not signed in: send to login, returning to the admin page afterwards.
   - Signed in but not `ADMIN`: send to the storefront home (or show a not-found page) without revealing what's there.
-- The "Admin" link in the storefront header only renders for admins.
-- Admin pages call only `/api/v1/admin/*` endpoints. If one returns `401` or `403` (the role was removed mid-session, say), the client clears the user and leaves the admin area.
-- Code lives in admin features such as `client/src/features/admin-products/`, `admin-orders/` and `admin-dashboard/`, and admin pages under `client/src/pages/admin/` ([architecture.md](architecture.md)). Client routing library: **TBD** ([ui.md](ui.md)).
+- The **Admin** link sits in the account dropdown (under the name and email), above Log out, and only renders for admins.
+- Admin pages call only `/api/v1/admin/*` endpoints, through `lib/admin-fetch.ts`. If one returns `401` or `403` (the role was removed mid-session, say), the admin layout reloads the app at `/`, which fetches the current user again.
+- Code lives in `client/src/features/admin/` (the route guard), `admin-orders/` and `admin-products/`, with admin pages under `client/src/pages/admin/` and the shell in `components/layout/admin-layout.tsx` ([architecture.md](architecture.md)). Routing uses react-router, like the storefront.
 
 ```
-/admin              → dashboard (stats)
-/admin/orders       → order queue and list
-/admin/orders/:id   → order detail
+/admin                     → redirects to /admin/orders (the stats dashboard isn't built yet)
+/admin/orders              → all orders, with quick views (awaiting call, cash due, …)
+/admin/orders/:orderNumber → order detail and actions
 /admin/products     → product list
 /admin/products/new → create product
-/admin/products/:id → edit product and its size variants
+/admin/products/:id → edit product details, sizes and stock, and photos
 ```
 
 ## Managing products
 
-| Action               | How                                                                                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| List                 | All products, archived ones included, filterable by active/archived                                                                                     |
-| Create               | Name, slug, description, base price, and one or more size variants (size, SKU, stock, optional price override)                                          |
-| Edit                 | Any of the fields above. Slug and SKU must stay unique (`409` otherwise)                                                                                |
-| "Delete"             | **Archives** the product (`isActive = false`): it disappears from the storefront but the row stays, so past orders are unaffected. It can be unarchived |
-| Set stock per size   | Edit each variant's stock on the product page                                                                                                           |
-| Add or remove a size | Add a variant, or remove one. Past order items keep their snapshot of the size and price                                                                |
+| Action               | How                                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| List                 | All products, archived ones included, filterable by active/archived                                                                                                                  |
+| Create               | Name, slug, description, category, base price, and one or more size variants (size, SKU, stock, optional price override). New products start **hidden** so they can get photos first |
+| Edit                 | Any of the fields above. Slug and SKU must stay unique (`409` otherwise)                                                                                                             |
+| "Delete"             | **Archives** the product (`isActive = false`): it disappears from the storefront but the row stays, so past orders are unaffected. It can be unarchived                              |
+| Set stock per size   | Edit each variant's stock on the product page                                                                                                                                        |
+| Add or remove a size | Add a variant, or remove one. Past order items keep their snapshot of the size and price. The last size can't be removed                                                             |
 
 ### Setting stock safely
 
@@ -63,7 +63,12 @@ Checkout decrements stock at the same moment an admin might be editing it. A pla
 
 The server updates only if the stock is still `7` (`updateMany({ where: { id, stock: expectedStock } })`). If it changed in the meantime, it returns `409` and the UI shows the current value so the admin can try again. Stock can never be set below `0` (the database `CHECK` enforces this too).
 
-Product images: **TBD** ([api.md](api.md)).
+### Product photos
+
+- Photos are uploaded on the product's edit page and stored in Cloudinary, under `<CLOUDINARY_ROOT_FOLDER>/products/<productId>` ([cloudinary.md](cloudinary.md)).
+- The upload goes **through our server**: multer holds the file in memory (JPG, PNG or WebP, up to 8 MB), then the Cloudinary SDK streams it up. Videos aren't supported yet.
+- Each photo needs a description (alt text). The first photo is the **card photo** shown in the catalog; admins reorder with "Move earlier/later" or "Make card photo".
+- Deleting a photo removes the row and then the Cloudinary file. The old seed photos (local files, marked "Local file") only lose their row.
 
 ## Managing orders
 
@@ -113,5 +118,3 @@ Admins **never** see payment card data, because the store never has it:
 - Whether admins can edit order contact details.
 - Stats time zone, revenue periods, low-stock threshold, charts.
 - Audit log.
-- Product images.
-- Client routing library.

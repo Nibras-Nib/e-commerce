@@ -9,6 +9,9 @@ function validVars(): Record<string, string> {
     CLIENT_URL: 'http://localhost:5173',
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/jewelt_test',
     JWT_SECRET: STRONG_SECRET,
+    CLOUDINARY_CLOUD_NAME: 'test-cloud',
+    CLOUDINARY_API_KEY: 'test-key',
+    CLOUDINARY_API_SECRET: 'test-secret',
   };
 }
 
@@ -42,6 +45,10 @@ describe('env', () => {
       DATABASE_URL: validVars().DATABASE_URL,
       JWT_SECRET: STRONG_SECRET,
       JWT_EXPIRES_IN: '7d',
+      CLOUDINARY_CLOUD_NAME: 'test-cloud',
+      CLOUDINARY_API_KEY: 'test-key',
+      CLOUDINARY_API_SECRET: 'test-secret',
+      CLOUDINARY_ROOT_FOLDER: 'JEWELT',
     });
   });
 

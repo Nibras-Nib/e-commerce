@@ -12,11 +12,12 @@ This doc collects the security rules for the whole app in one place. Topics with
 - **Only `VITE_`-prefixed variables reach the browser**, and anything in them is public. Never put a secret in a `VITE_` variable or anywhere under `client/`.
 - If a secret is ever committed, treat it as leaked: **rotate it first**, then remove it from the code. Removing it from git history doesn't help once it's been pushed.
 
-| Secret                                             | Where         | Notes                                                                    |
-| -------------------------------------------------- | ------------- | ------------------------------------------------------------------------ |
-| `DATABASE_URL`                                     | `server/.env` | Includes the database password                                           |
-| `JWT_SECRET`                                       | `server/.env` | At least 32 random bytes; see below                                      |
-| `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD` | `server/.env` | **Planned**, added when SSLCommerz is built ([payments.md](payments.md)) |
+| Secret                                                                       | Where         | Notes                                                                                                                        |
+| ---------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                               | `server/.env` | Includes the database password                                                                                               |
+| `JWT_SECRET`                                                                 | `server/.env` | At least 32 random bytes; see below                                                                                          |
+| `CLOUDINARY_API_SECRET` (with `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`) | `server/.env` | Uploads, overwrites and deletes every file in the account. Server only; required at startup ([cloudinary.md](cloudinary.md)) |
+| `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`                           | `server/.env` | **Planned**, added when SSLCommerz is built ([payments.md](payments.md))                                                     |
 
 ## Authentication and sessions
 
@@ -46,7 +47,7 @@ Details in [auth.md](auth.md). In short:
 ## CSRF
 
 - The auth and cart cookies are `SameSite=Lax`, so browsers don't send them on cross-site `POST`, `PATCH` or `DELETE` requests.
-- The API accepts request bodies only as `application/json` (`415` otherwise), which a plain HTML form on another site can't send.
+- The API accepts request bodies only as `application/json` (`415` otherwise), which a plain HTML form on another site can't send. The single exception is the admin photo upload (`POST /api/v1/admin/products/:id/media`, `multipart/form-data`). A cross-site form could send multipart, but the browser won't attach the `SameSite=Lax` auth cookie to it, and the route also needs the admin role, so it stays protected.
 - `GET` requests never change anything ([api.md](api.md)).
 - If the client and API are ever served from different sites, revisit this and add CSRF tokens ([auth.md](auth.md)).
 
@@ -61,19 +62,21 @@ Details in [auth.md](auth.md). In short:
 
 Rate limits stop credential stuffing, fake orders and scraping. Limits apply **per IP**, plus per account or phone where that's the real target:
 
-| Route                                            | Limited by          | Why                                                     |
-| ------------------------------------------------ | ------------------- | ------------------------------------------------------- |
-| `POST /api/v1/auth/login`                        | IP and email        | Password guessing and credential stuffing               |
-| `POST /api/v1/auth/signup`                       | IP                  | Account spam and email enumeration                      |
-| `POST /api/v1/orders` (checkout)                 | IP and phone number | Fake COD orders cost support time and lock up stock     |
-| `POST /api/v1/cart/items`                        | IP                  | Stops scripts from creating huge numbers of guest carts |
-| `POST /api/v1/payments/sslcommerz/ipn` (planned) | IP                  | Junk requests to the public IPN endpoint                |
+| Route                                            | Limited by          | Why                                                              |
+| ------------------------------------------------ | ------------------- | ---------------------------------------------------------------- |
+| `POST /api/v1/auth/login`                        | IP and email        | Password guessing and credential stuffing                        |
+| `POST /api/v1/auth/signup`                       | IP                  | Account spam and email enumeration                               |
+| `POST /api/v1/orders` (checkout)                 | IP and phone number | Fake COD orders cost support time and lock up stock              |
+| `POST /api/v1/cart/items`                        | IP                  | Stops scripts from creating huge numbers of guest carts          |
+| `POST /api/v1/admin/products/:id/media`          | Admin account       | Each upload holds up to 8 MB in memory and uses Cloudinary quota |
+| `POST /api/v1/payments/sslcommerz/ipn` (planned) | IP                  | Junk requests to the public IPN endpoint                         |
 
 - A limited request gets `429 RATE_LIMITED` in the normal envelope ([api.md](api.md)).
 - If the server runs behind a proxy or load balancer, set Express's `trust proxy` correctly so limits use the real client IP, not the proxy's.
 - Library: **`express-rate-limit`**, in-memory store (fine for one instance; a shared store like Redis is needed for several). Limits, all in `server/src/middleware/rate-limit.ts`:
   - Signup and login: 10 requests per 15 minutes per IP.
   - `POST /cart/items`: 60 per 15 minutes per IP.
+  - `POST /admin/products/:id/media`: 60 per 15 minutes per admin (runs after `requireAuth`, keyed on the user id).
   - `POST /orders`: 10 per hour per IP, plus 3 per hour per phone number. The phone limit runs after validation, so it keys on the normalized number and `+880 1712…` and `01712…` share one budget.
 - Bot protection on the order form (e.g. a CAPTCHA): **TBD** ([auth.md](auth.md)).
 

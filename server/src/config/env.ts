@@ -31,6 +31,15 @@ const envSchema = z.object({
     .string()
     .regex(DURATION_PATTERN, 'JWT_EXPIRES_IN must look like 15m, 12h or 7d')
     .default('7d'),
+  // Cloudinary (product photos, docs/cloudinary.md). The secret never leaves the server.
+  CLOUDINARY_CLOUD_NAME: z.string().min(1, 'CLOUDINARY_CLOUD_NAME is required'),
+  CLOUDINARY_API_KEY: z.string().min(1, 'CLOUDINARY_API_KEY is required'),
+  CLOUDINARY_API_SECRET: z.string().min(1, 'CLOUDINARY_API_SECRET is required'),
+  CLOUDINARY_ROOT_FOLDER: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]+$/, 'CLOUDINARY_ROOT_FOLDER must be one folder name, e.g. JEWELT')
+    .default('JEWELT'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -5,7 +5,8 @@
  *
  *   npx prisma db seed        (from server/)
  *
- * Safe to re-run: products upsert by slug, images by (product, position), variants by SKU.
+ * Safe to re-run: categories upsert by slug (existing ones are left as admins edited them),
+ * products by slug, media by (product, position), variants by SKU.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,7 +15,6 @@ import { categorySlugSchema } from '@ecommerce/shared';
 import type { CategorySlug } from '@ecommerce/shared';
 import { z } from 'zod';
 
-import { toDbCategory } from '../src/lib/category.js';
 import { prisma } from '../src/lib/prisma.js';
 
 const MANIFEST_FILE = path.join(import.meta.dirname, 'seed-data', 'catalog-manifest.json');
@@ -48,6 +48,21 @@ const CATEGORY_SEED: Record<CategorySlug, CategorySeed> = {
   anklets: { label: 'Gold Anklet', minTaka: 600, maxTaka: 1900, sizes: ['23 cm', '25 cm'] },
   combos: { label: 'Jewelry Combo', minTaka: 2200, maxTaka: 4800, sizes: ['One size'] },
 };
+
+/**
+ * The storefront categories, in catalog filter order. The migration that created the
+ * `categories` table inserts the same rows; this keeps a fresh or reset database complete.
+ */
+const CATEGORY_ROWS: { slug: CategorySlug; name: string }[] = [
+  { slug: 'rings', name: 'Rings' },
+  { slug: 'necklaces', name: 'Necklaces' },
+  { slug: 'earrings', name: 'Earrings' },
+  { slug: 'bracelets', name: 'Bracelets' },
+  { slug: 'bangles', name: 'Bangles' },
+  { slug: 'anklets', name: 'Anklets' },
+  { slug: 'belly-chains', name: 'Belly chains' },
+  { slug: 'combos', name: 'Combos' },
+];
 
 const PRICE_STEP_TAKA = 50;
 const NOW = Date.now();
@@ -121,7 +136,7 @@ async function seedProduct(
   const data = {
     name,
     description: `A ${seed.label.toLowerCase()} from the Jewelt collection. Placeholder description until the real product copy is written.`,
-    category: toDbCategory(entry.category),
+    category: { connect: { slug: entry.category } },
     priceCents: placeholderPriceCents(seed, number),
     isActive: true,
     createdAt,
@@ -140,14 +155,14 @@ async function seedProduct(
         position === 0
           ? `${name}, ${seed.label.toLowerCase()} in gold tone`
           : `${name}, view ${position + 1}`;
-      await tx.productImage.upsert({
+      await tx.productMedia.upsert({
         where: { productId_position: { productId: product.id, position } },
         create: { productId: product.id, position, url, alt },
         update: { url, alt },
       });
     }
     // A re-run with fewer images removes the leftovers.
-    await tx.productImage.deleteMany({
+    await tx.productMedia.deleteMany({
       where: { productId: product.id, position: { gte: gallery.length } },
     });
 
@@ -164,7 +179,20 @@ async function seedProduct(
   });
 }
 
+/** Creates any missing category. Existing rows are not touched, so admin edits survive. */
+async function seedCategories(): Promise<void> {
+  for (const [position, { slug, name }] of CATEGORY_ROWS.entries()) {
+    await prisma.category.upsert({
+      where: { slug },
+      create: { slug, name, position },
+      update: {},
+    });
+  }
+}
+
 async function main(): Promise<void> {
+  await seedCategories();
+
   const manifest = manifestSchema.parse(JSON.parse(await readFile(MANIFEST_FILE, 'utf8')));
   const ordered = interleave(manifest);
 

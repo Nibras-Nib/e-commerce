@@ -17,16 +17,9 @@ enum Role {
   ADMIN
 }
 
-// Mirrors categorySlugSchema in shared/src/catalog.ts; stored as the slug.
-enum Category {
-  RINGS        @map("rings")
-  EARRINGS     @map("earrings")
-  NECKLACES    @map("necklaces")
-  BRACELETS    @map("bracelets")
-  BANGLES      @map("bangles")
-  BELLY_CHAINS @map("belly-chains")
-  ANKLETS      @map("anklets")
-  COMBOS       @map("combos")
+enum MediaType {
+  IMAGE
+  VIDEO
 }
 
 enum CartStatus {
@@ -72,38 +65,67 @@ model User {
   @@map("users")
 }
 
+// Admin-managed. Deleting one that still has products is refused (Restrict): hide it instead.
+model Category {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique // used in URLs and the API (`belly-chains`); format CHECK in the migration
+  name          String // shown in the storefront (`Belly chains`)
+  description   String?
+  position      Int      @default(0) // order in the category tray and footer
+  isActive      Boolean  @default(true) @map("is_active") // hidden from the storefront when false
+  imagePublicId String?  @map("image_public_id") // optional cover image in Cloudinary
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  products Product[]
+
+  @@index([isActive, position]) // storefront category list
+  @@map("categories")
+}
+
 model Product {
   id          String   @id @default(uuid()) @db.Uuid
   name        String
   slug        String   @unique
   description String
-  category    Category
+  categoryId  String   @map("category_id") @db.Uuid
   priceCents  Int      @map("price_cents") // base price
   isActive    Boolean  @default(true) @map("is_active") // archived products are hidden, not deleted
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
+  category Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   variants ProductVariant[]
-  images   ProductImage[]
+  media    ProductMedia[]
 
   @@index([isActive, createdAt]) // catalog listing
-  @@index([category, isActive]) // category pages
+  @@index([categoryId, isActive]) // category pages; also indexes category_id
   @@map("products")
 }
 
-model ProductImage {
-  id        String   @id @default(uuid()) @db.Uuid
-  productId String   @map("product_id") @db.Uuid
-  url       String
-  alt       String
-  position  Int      @default(0) // 0 = the image on product cards
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+// Product photos and videos (docs/cloudinary.md). Cloudinary files have a publicId;
+// the old local seed images don't, and their url is a /images/... path.
+model ProductMedia {
+  id         String    @id @default(uuid()) @db.Uuid
+  productId  String    @map("product_id") @db.Uuid
+  type       MediaType @default(IMAGE)
+  publicId   String?   @unique @map("public_id") // needed to delete the file and build resized URLs
+  version    Int? // Cloudinary version, used in delivery URLs so a replaced file busts the CDN cache
+  url        String // Cloudinary secure_url, or a local path for seed rows
+  alt        String
+  position   Int       @default(0) // 0 = the image on product cards; must be an IMAGE (CHECK)
+  width      Int?
+  height     Int?
+  durationMs Int?      @map("duration_ms") // videos only
+  bytes      Int? // read from Cloudinary's Admin API, never trusted from the browser
+  format     String? // jpg, webp, mp4...
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([productId, position]) // also serves as the index on product_id
-  @@map("product_images")
+  @@map("product_media")
 }
 
 model ProductVariant {

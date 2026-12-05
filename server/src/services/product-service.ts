@@ -17,12 +17,12 @@ const FALLBACK_IMAGE = { url: '/favicon.svg', alt: 'Jewelt' };
 
 /** Maps a row to the public shape: in/out of stock per size, never the stock count. */
 export function toProductSummary(row: ProductCardRow): ProductSummary {
-  const image = row.images[0] ?? FALLBACK_IMAGE;
+  const image = row.media[0] ?? FALLBACK_IMAGE;
   return {
     id: row.id,
     slug: row.slug,
     name: row.name,
-    category: toCategorySlug(row.category),
+    category: toCategorySlug(row.category.slug),
     priceCents: row.priceCents,
     imageUrl: image.url,
     imageAlt: image.alt,
@@ -57,10 +57,10 @@ export async function getProductBySlug(slug: string): Promise<ProductDetail> {
     id: row.id,
     slug: row.slug,
     name: row.name,
-    category: toCategorySlug(row.category),
+    category: toCategorySlug(row.category.slug),
     description: row.description,
     priceCents: row.priceCents,
-    images: row.images.length > 0 ? row.images : [FALLBACK_IMAGE],
+    images: row.media.length > 0 ? row.media : [FALLBACK_IMAGE],
     variants: row.variants.map((variant) => toProductVariant(variant, row.priceCents)),
   };
 }

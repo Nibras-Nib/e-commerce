@@ -8,6 +8,7 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { requireJson } from './middleware/require-json.js';
+import { adminRouter } from './routes/admin-routes.js';
 import { authRouter } from './routes/auth-routes.js';
 import { cartRouter } from './routes/cart-routes.js';
 import { orderRouter } from './routes/order-routes.js';
@@ -29,6 +30,8 @@ export function createApp(): Express {
   app.use('/api/v1/products', productRouter);
   app.use('/api/v1/cart', cartRouter);
   app.use('/api/v1/orders', orderRouter);
+  // Every route in here runs requireAuth + requireAdmin first.
+  app.use('/api/v1/admin', adminRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

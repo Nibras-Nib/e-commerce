@@ -1,13 +1,33 @@
+import { MEDIA_MAX_BYTES } from '@ecommerce/shared';
 import type { ApiError } from '@ecommerce/shared';
 import type { NextFunction, Request, Response } from 'express';
+import multer from 'multer';
 
-import { AppError, BadRequestError, NotFoundError, ValidationError } from '../lib/errors.js';
+import {
+  AppError,
+  BadRequestError,
+  FieldConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../lib/errors.js';
 
 type HttpLibraryError = { type?: unknown; status?: unknown };
 
 /** Maps known library errors to AppErrors. Returns null for anything unexpected. */
 function toAppError(err: unknown): AppError | null {
   if (err instanceof AppError) return err;
+
+  // Photo uploads (middleware/upload.ts)
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return new AppError(
+        `The photo is too large. Upload one under ${MEDIA_MAX_BYTES / (1024 * 1024)} MB.`,
+        413,
+        'PAYLOAD_TOO_LARGE',
+      );
+    }
+    return new ValidationError([{ path: 'file', message: 'Upload one photo in the file field' }]);
+  }
 
   if (typeof err === 'object' && err !== null) {
     const { type, status } = err as HttpLibraryError;
@@ -41,7 +61,10 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
       error: {
         message: appError.message,
         code: appError.code,
-        details: appError instanceof ValidationError ? appError.details : undefined,
+        details:
+          appError instanceof ValidationError || appError instanceof FieldConflictError
+            ? appError.details
+            : undefined,
         requestId: req.id,
       },
     };

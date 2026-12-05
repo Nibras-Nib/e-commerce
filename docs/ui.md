@@ -176,15 +176,16 @@ Payment is **cash on delivery** only for now, so there is no payment step: the c
 
 ## Admin layouts
 
-The admin area is a separate shell: a **sidebar** for navigation (shadcn `Sidebar`, which the existing `--sidebar-*` tokens already style) and a content area with a page header (title, primary action). Admin routes live under **`/admin`** (route list and guard rules in [admin.md](admin.md)). On the client, admin routes and navigation are shown only when the user from `GET /api/v1/auth/me` has `role === 'ADMIN'`; this is display-only (see [auth.md](auth.md)) (the server enforces the role regardless; see [database.md](database.md)). Admin is denser than the storefront: smaller spacing and more data per screen is fine.
+The admin area is a separate shell (`components/layout/admin-layout.tsx`): a **velvet sidebar** for navigation (shadcn `Sidebar`; the layout overrides the `--sidebar-*` variables with `--velvet-deep`, gold-soft text and a thin gold bar on the active item, so the storefront's tokens are untouched) and a content area with a page header (Bodoni title, short description, primary action). On phones the sidebar becomes a sheet opened from a top bar. Admins reach it from **Admin** in the account dropdown. Admin routes live under **`/admin`** (route list and guard rules in [admin.md](admin.md)). On the client, admin routes and navigation are shown only when the user from `GET /api/v1/auth/me` has `role === 'ADMIN'`; this is display-only (see [auth.md](auth.md)) (the server enforces the role regardless; see [database.md](database.md)). Admin is denser than the storefront: smaller spacing and more data per screen is fine.
 
 ### Data tables (orders, products, customers)
 
-- Built from shadcn `Table` following shadcn's data-table pattern (library **TBD**, see setup above).
-- Toolbar above the table: search, filters (e.g. order status), bulk actions.
-- Columns are sortable where the API supports it. Row click opens the detail view; row actions live in a `DropdownMenu` at the end of the row.
-- Pagination below the table, driven by the server. Page size: **TBD**.
-- Statuses (order status, stock levels) render as `Badge`s. Status-to-color mapping: **TBD**.
+- Built from shadcn `Table`, server-paginated (20 per page) with the shared `components/admin/table-pager.tsx` ("Showing 21–40 of 132", Previous / Next). No data-table library yet.
+- Toolbar above the table: quick-view pills (selected pill is filled velvet) and a search box. Filters live in the URL, so a view can be bookmarked. Bulk actions: **TBD**.
+- Row click opens the detail view; the first cell is also a real link, for keyboard and middle-click. Numbers use `tabular-nums` and are right-aligned.
+- Order status pills use the storefront's logic with staff wording: **Pending** gold (needs a call), Processing / Shipped velvet outline, **Delivered** filled velvet, Cancelled muted and struck through. Payment: Not paid muted, **Paid** gold-soft fill, and **Cash due** (delivered, unpaid COD) gold, so cash to reconcile stands out.
+- **Orders table** columns: order, placed (date and time), customer (name, Guest tag, `tel:` phone), items, total, payment method, payment status, order status. Quick views: All orders, Awaiting call (PENDING, oldest first), Processing, Shipped, Delivered cash due, Cancelled.
+- **Products table** columns: card photo, name and slug, category, price, sizes, in stock (red when an in-store product has none), In store / Hidden, updated. Filters: visibility pills, category select, search by name, slug or SKU.
 - **Support order queue:** the default orders view lists `PENDING` orders oldest first, showing order number, contact name, a tap-to-call phone link (`tel:`), item count, total and time since placed. Guest orders are marked as guest.
 - **Order detail (support):** contact details, shipping address, customer note, items, an editable internal support note, the payment method and payment status, and actions that match the allowed transitions (Start processing, Ship, Mark delivered, Cancel) plus **Mark payment received** for delivered COD orders. Order status and payment status show as two separate badges. Cancel asks for confirmation with an `AlertDialog`, since it releases reserved stock.
 - Loading uses `Skeleton` rows; empty and error states have their own message.
@@ -194,8 +195,11 @@ The admin area is a separate shell: a **sidebar** for navigation (shadcn `Sideba
 - Built from shadcn form primitives (`Field`/`Form`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`), library **TBD**.
 - Validation reuses the Zod schemas from `@ecommerce/shared`.
 - Group related fields into sections with a heading and short description. Layout of sections (stacked vs label-left/field-right): **TBD**.
-- Prices are entered in currency units and converted to cents before sending. Variant rows (size, SKU, stock, price override) are edited inline in the product form.
-- Save and cancel actions: placement (bottom vs sticky bar) **TBD**. Destructive actions confirm with an `AlertDialog`.
+- Prices are entered in taka and converted to cents before sending (`features/admin-products/money.ts`). On create, size rows (size, SKU, stock, optional price) are part of the form; on the edit page each size is its own inline row with Save, and stock saves with `expectedStock` so a sale made meanwhile shows up as a conflict instead of being overwritten.
+- Sections sit label-left / fields-right on wide screens (a 14rem description column), stacked on narrow ones. The save button sits at the bottom, right-aligned, under a rule.
+- **Product editor** (`/admin/products/:id`): header with name, In store / Hidden, View in store, and Hide from store / Show in store; then Photos, Sizes and stock, and Details.
+- **Photo manager:** an upload row (file, required description, Upload) above a grid of photos in order. The first is labelled **Card photo**. Each card has an inline description field, Move earlier / Move later arrow buttons (keyboard-friendly, instead of drag), Make card photo, and Delete with an `AlertDialog`. The browser checks type and the 8 MB limit before uploading.
+- Destructive actions (cancel an order, remove a size, delete a photo, hide a product) confirm with an `AlertDialog`.
 
 ### Stat cards (dashboard)
 
@@ -282,11 +286,10 @@ Still **TBD**: success/warning colors for statuses, sale-price color.
 
 A summary of the TBDs above, to settle before building the relevant screens:
 
-- Form library; data table library; charts.
+- Data table library; charts.
 - Dark mode for the storefront and/or admin.
-- Admin status colors and sale-price color (storefront order status colors are set under My orders).
+- Sale-price color.
 - Remaining type roles (product detail name, body sizes).
 - Container width, side padding, section and grid spacing.
 - Cart drawer side and auto-open on add (the drawer isn't built yet).
 - Order form: saved addresses.
-- Admin page size, status colors, form section layout.
