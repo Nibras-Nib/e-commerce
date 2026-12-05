@@ -71,7 +71,10 @@ Rate limits stop credential stuffing, fake orders and scraping. Limits apply **p
 
 - A limited request gets `429 RATE_LIMITED` in the normal envelope ([api.md](api.md)).
 - If the server runs behind a proxy or load balancer, set Express's `trust proxy` correctly so limits use the real client IP, not the proxy's.
-- Library: **`express-rate-limit`**, in-memory store (fine for one instance; a shared store like Redis is needed for several). Signup and login: 10 requests per 15 minutes per IP. Other limits: **TBD**.
+- Library: **`express-rate-limit`**, in-memory store (fine for one instance; a shared store like Redis is needed for several). Limits, all in `server/src/middleware/rate-limit.ts`:
+  - Signup and login: 10 requests per 15 minutes per IP.
+  - `POST /cart/items`: 60 per 15 minutes per IP.
+  - `POST /orders`: 10 per hour per IP, plus 3 per hour per phone number. The phone limit runs after validation, so it keys on the normalized number and `+880 1712…` and `01712…` share one budget.
 - Bot protection on the order form (e.g. a CAPTCHA): **TBD** ([auth.md](auth.md)).
 
 ## Payment webhooks

@@ -520,7 +520,7 @@ Order status follows the fixed transitions in [payments.md](payments.md): for CO
 
 ### Guest cart merge on login
 
-When a guest signs in or signs up while holding a guest cart, one transaction moves its items into the user's `ACTIVE` cart (creating one if needed): quantities for the same variant are added together, capped at available stock. The guest cart is then marked `ABANDONED` and the cart cookie is cleared.
+When a guest signs in or signs up while holding a guest cart, one transaction moves its items into the user's `ACTIVE` cart (creating one if needed): quantities for the same variant are added together, capped at `min(stock, MAX_LINE_QUANTITY)` (10), and lines whose product is archived or sold out are dropped. The guest cart is then marked `ABANDONED` and the cart cookie is cleared (`mergeGuestCart` in `server/src/services/cart-service.ts`).
 
 The guest cart cookie is a session cookie, so it ends when the browser closes. Guest carts left behind that way (`ACTIVE`, no recent update) are cleaned up by a scheduled job. Retention period and job runner: **TBD**.
 
