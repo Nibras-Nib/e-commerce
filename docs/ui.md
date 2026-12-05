@@ -89,7 +89,7 @@ export function ProductCard({ product, className }: ProductCardProps): JSX.Eleme
 
 ## Storefront layouts
 
-The storefront shell (`components/layout/`) is a header (logo, navigation, search, account, cart button), the page content in a centered container, and a footer. Container: `mx-auto max-w-7xl px-4 sm:px-6 lg:px-8`. Header is **static** (not sticky): wordmark centered, a Shop link and a cart icon. Routes render inside `components/layout/storefront-layout.tsx`.
+The storefront shell (`components/layout/`) is a header (logo, navigation, search, account, cart button), the page content in a centered container, and a footer. Container: `mx-auto max-w-7xl px-4 sm:px-6 lg:px-8`. Header is **static** (not sticky): wordmark centered, a Shop link and a cart icon. The cart icon carries a velvet count badge (units in the cart, from the server's `itemCount`) and an `aria-label` such as "Cart, 3 items". Routes render inside `components/layout/storefront-layout.tsx`.
 
 ### Home page
 
@@ -112,17 +112,19 @@ The storefront shell (`components/layout/`) is a header (logo, navigation, searc
 
 - Two columns on large screens: **media gallery** on one side, **product info** on the other. Single column on small screens, media first.
 - Product info, top to bottom: category breadcrumb, name, price (follows the selected size's price), size selector (one option per `ProductVariant`; sold-out sizes disabled and struck through; "only N left" when 3 or fewer remain), **Add to cart** as the primary button, then description. A single available size is preselected. Quantity is chosen in the cart (cart feature), not here.
-- **Add to cart** with no size chosen shows "Choose a size first." and moves focus to the sizes; with every size sold out the button reads **Sold out** and is disabled. Until the cart feature exists it only shows a success toast (sonner, `<Toaster />` in `StorefrontLayout`); nothing is saved.
+- **Add to cart** with no size chosen shows "Choose a size first." and moves focus to the sizes; with every size sold out the button reads **Sold out** and is disabled. Otherwise it adds one of the size to the cart and shows "Adding…" while the request runs. On success a toast (sonner, `<Toaster />` in `StorefrontLayout`) offers **View cart**; on failure (sold out, over the limit) it shows the server's message as an error toast.
 - Unknown or archived slugs show "We couldn't find that piece." with **Browse all jewelry**.
 - The size selector reflects stock from the API; the client never decides availability on its own.
 - Gallery: a 4:5 main image with thumbnails below it (a column beside it on `lg`); clicking a thumbnail swaps the main image. No carousel or zoom yet. The info column is **sticky** on `lg`.
 
 ### Cart drawer
 
+**Not built yet.** The cart icon links straight to the cart page for now.
+
 - Opening the cart slides in a drawer built on shadcn `Sheet` from the side of the screen. Side: **TBD**. Adding to cart opens the drawer: **TBD**.
 - Contents: list of line items (thumbnail, name, size, unit price, quantity stepper, remove), then subtotal, then a primary **Go to cart** button that opens the cart page, where the order is placed.
 - Works the same for guests and signed-in customers: no login prompt anywhere in the shopping flow. Signing in is optional, and a guest cart is merged into the account on login (see [auth.md](auth.md)).
-- Quantity changes go to the API; totals shown are the server's numbers. Optimistic updates: **TBD**.
+- Quantity changes go to the API; totals shown are the server's numbers. **No optimistic updates:** a line's controls are disabled while its change is on its way, and the cart re-renders from the server's response.
 - Empty state: short message and a link back to shopping.
 
 ### Cart page and order form
@@ -131,9 +133,14 @@ Payment is **cash on delivery** only for now, so there is no payment step: the c
 
 - Two columns on large screens: **cart lines and order summary** (line items with quantity controls, subtotal, shipping, total) and the **order form**. On small screens the cart lines come first, then the form.
 - Order form fields: **name**, **phone**, optional **email**, **shipping address** (multi-line), optional **note**. Signed-in customers get their name and email prefilled. Saved addresses: **TBD**.
-- Explain the next step right above the submit button, e.g. "Our team will call you on this number to confirm your order before shipping." Exact wording: **TBD**.
+- Explain the next step right above the submit button: "We'll call you on this number to confirm your order before we ship it. You pay in cash when it arrives."
+- Cart lines (`features/cart/`): thumbnail, name (links to the product), size, unit price, line total, a − / + stepper and **Remove**. The stepper's `+` stops at the line's `maxQuantity` and `−` at 1.
+  - A line whose stock dropped below its quantity says "Only N available in this size." with a **Change to N** button.
+  - A sold-out or archived line is greyed out with "No longer available. Remove it to place your order."
+  - **Place order** stays disabled until every line is fine (`canCheckout`).
+- The order summary (subtotal, delivery "Free", payment "Cash on delivery", total) sits on a **velvet panel** with gold type. The confirmation's order number uses the same treatment.
 - Submit button: **Place order**. Disable it while submitting so a double click can't place two orders.
-- Fields validate with the Zod schemas from `@ecommerce/shared`, so client and server agree on the rules. Phone format rules: **TBD**. The server recomputes all totals.
+- Fields validate with the Zod schemas from `@ecommerce/shared`, so client and server agree on the rules. Phone numbers are Bangladeshi mobiles such as `01712345678` (see [api.md](api.md)). The server recomputes all totals.
 - Errors show inline next to the field, plus a summary at the top for server errors such as "out of stock" or "too many orders, try again later".
 - After success, show an **order confirmation** view: the unique order ID (`orderNumber`), items, total, the phone number we'll call, and what happens next. Make the order ID prominent, since customers quote it on support calls. Signed-in customers can also find the order in their order history.
 
@@ -256,6 +263,6 @@ A summary of the TBDs above, to settle before building the relevant screens:
 - Status colors and sale-price color.
 - Remaining type roles (product detail name, body sizes).
 - Container width, side padding, section and grid spacing.
-- Cart drawer side, auto-open on add, optimistic updates.
-- Order form: saved addresses, phone format rules, wording of the next-step message.
+- Cart drawer side and auto-open on add (the drawer isn't built yet).
+- Order form: saved addresses.
 - Admin page size, status colors, form section layout.

@@ -65,18 +65,18 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiError;
 
 ## Status codes
 
-| Status | `error.code` (examples)                                | When                                                                       |
-| ------ | ------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `200`  |                                                        | Success (read, update, delete, actions)                                    |
-| `201`  |                                                        | A resource was created (`POST /orders`, `POST /admin/products`, signup)    |
-| `400`  | `VALIDATION_ERROR`, `CART_EMPTY`                       | Body, params or query failed Zod validation, or the request makes no sense |
-| `401`  | `UNAUTHENTICATED`                                      | No valid auth token on a route that needs one                              |
-| `403`  | `FORBIDDEN`                                            | Signed in, but not an admin, on an admin route                             |
-| `404`  | `NOT_FOUND`                                            | The resource doesn't exist **or belongs to someone else** (same response)  |
-| `409`  | `OUT_OF_STOCK`, `EMAIL_TAKEN`, `INVALID_STATUS_CHANGE` | The request conflicts with current state                                   |
-| `415`  | `UNSUPPORTED_MEDIA_TYPE`                               | Body sent without `Content-Type: application/json`                         |
-| `429`  | `RATE_LIMITED`                                         | Too many requests (login, signup, placing orders)                          |
-| `500`  | `INTERNAL_ERROR`                                       | Anything unexpected                                                        |
+| Status | `error.code` (examples)                                                       | When                                                                       |
+| ------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `200`  |                                                                               | Success (read, update, delete, actions)                                    |
+| `201`  |                                                                               | A resource was created (`POST /orders`, `POST /admin/products`, signup)    |
+| `400`  | `VALIDATION_ERROR`, `CART_EMPTY`, `PAYMENT_METHOD_UNAVAILABLE`                | Body, params or query failed Zod validation, or the request makes no sense |
+| `401`  | `UNAUTHENTICATED`                                                             | No valid auth token on a route that needs one                              |
+| `403`  | `FORBIDDEN`                                                                   | Signed in, but not an admin, on an admin route                             |
+| `404`  | `NOT_FOUND`                                                                   | The resource doesn't exist **or belongs to someone else** (same response)  |
+| `409`  | `OUT_OF_STOCK`, `PRODUCT_UNAVAILABLE`, `EMAIL_TAKEN`, `INVALID_STATUS_CHANGE` | The request conflicts with current state                                   |
+| `415`  | `UNSUPPORTED_MEDIA_TYPE`                                                      | Body sent without `Content-Type: application/json`                         |
+| `429`  | `RATE_LIMITED`                                                                | Too many requests (login, signup, placing orders)                          |
+| `500`  | `INTERNAL_ERROR`                                                              | Anything unexpected                                                        |
 
 The full list of error codes lives as a union type in `@ecommerce/shared`, so the client can switch on them safely.
 
@@ -145,7 +145,40 @@ Public product responses show whether a size is in stock (`inStock: boolean`) an
 | `PATCH /api/v1/cart/items/:itemId`  | `200`   | Body `{ quantity }` (≥ 1)                                                                                                                |
 | `DELETE /api/v1/cart/items/:itemId` | `200`   | Removes the line; returns the updated cart                                                                                               |
 
-Every cart write returns the **whole updated cart**, so the client never computes totals. An item id that isn't in the caller's cart returns `404`. Quantities above available stock return `409 OUT_OF_STOCK`.
+Every cart write returns the **whole updated cart**, so the client never computes totals. An item id that isn't in the caller's cart returns `404`, and so does any item route for a visitor with no cart.
+
+- **Quantity rules.** `quantity` is a whole number from 1 to `MAX_LINE_QUANTITY` (10, in `shared/src/cart.ts`); anything else is `400 VALIDATION_ERROR`. A line may never hold more than `min(stock, 10)`: an add or update past that returns `409 OUT_OF_STOCK`, with a message such as "Only 2 pieces are available in this size." Adding a sold-out size or an archived product returns `409 OUT_OF_STOCK` or `404`.
+- **Add.** `quantity` defaults to 1. It responds `201` when a new line is created and `200` when an existing line's quantity goes up.
+- **`GET` never writes.** If stock drops or a product is archived after it was added, the line is reported through its `status`, and the shopper fixes it.
+
+The cart shape (`cartSchema`):
+
+```ts
+type Cart = {
+  items: CartLine[];
+  itemCount: number; // units across available lines (the header badge)
+  subtotalCents: number; // available lines only
+  shippingCents: number; // 0 until shipping rules exist
+  totalCents: number;
+  canCheckout: boolean; // has items and every line is 'ok'
+};
+type CartLine = {
+  id: string;
+  variantId: string;
+  productSlug: string;
+  productName: string;
+  imageUrl: string;
+  imageAlt: string;
+  size: string;
+  unitPriceCents: number; // current effective price (override ?? base)
+  quantity: number;
+  maxQuantity: number; // min(stock, 10); 0 when unavailable
+  lineTotalCents: number;
+  status: 'ok' | 'exceeds-stock' | 'unavailable';
+};
+```
+
+`maxQuantity` is the one place exact stock reaches the client, and only when 10 or fewer are left. That's what lets the quantity stepper stop at the right number.
 
 ### Orders (customer and guest)
 
@@ -156,6 +189,20 @@ Every cart write returns the **whole updated cart**, so the client never compute
 | `GET /api/v1/orders/:id` | Customer   | `200`   | One of the caller's orders. Someone else's or missing: `404`                                                                                                                                                                                                                                                                             |
 
 Customers and guests can't change or cancel an order through the API; they contact support. Guests can't list or reopen orders: the `POST` response is the only time they see the order.
+
+`POST /api/v1/orders` details (`placeOrderBodySchema` in `shared/src/order.ts`):
+
+- **Phone** must be a Bangladeshi mobile number. `01712345678`, `+880 1712-345678` and `8801712345678` are all accepted. Spaces, dashes and brackets are ignored, and the number is stored in the 11-digit local form `01[3-9]XXXXXXXX`.
+- `name` 1–100 characters, `address` 5–500, `note` up to 500, `email` optional. A blank `email` or `note` counts as not given.
+- Errors:
+  - The visitor has no cart, or it's empty: `400 CART_EMPTY`.
+  - A product in the cart was archived: `409 PRODUCT_UNAVAILABLE`.
+  - A size ran out while ordering: `409 OUT_OF_STOCK`, naming the product and size.
+  - The whole transaction rolls back on any of these.
+- **Response** (`201`, `placedOrderSchema`): `{ orderNumber, status, paymentMethod, contactPhone, items: [{ productName, size, unitPriceCents, quantity }], subtotalCents, shippingCents, totalCents }`.
+- A guest's cart cookie is cleared in the response, so their next add-to-cart starts a new cart.
+
+`GET /api/v1/orders` and `GET /api/v1/orders/:id` are not built yet.
 
 ### Admin: products (`/api/v1/admin/products`)
 

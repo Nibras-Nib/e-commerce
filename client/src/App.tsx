@@ -4,6 +4,8 @@ import { RouterProvider } from 'react-router/dom';
 
 import { StorefrontLayout } from '@/components/layout/storefront-layout';
 import { AuthProvider } from '@/features/auth/auth-provider';
+import { CartProvider } from '@/features/cart/cart-provider';
+import { CartPage } from '@/pages/cart-page';
 import { CatalogPage } from '@/pages/catalog-page';
 import { HomePage } from '@/pages/home-page';
 import { LoginPage } from '@/pages/login-page';
@@ -19,6 +21,7 @@ const router = createBrowserRouter([
       { index: true, Component: HomePage },
       { path: 'products', Component: CatalogPage },
       { path: 'products/:slug', Component: ProductDetailPage },
+      { path: 'cart', Component: CartPage },
       { path: 'login', Component: LoginPage },
       { path: 'signup', Component: SignupPage },
       { path: '*', Component: NotFoundPage },
@@ -29,7 +32,9 @@ const router = createBrowserRouter([
 export default function App(): JSX.Element {
   return (
     <AuthProvider>
-      <RouterProvider router={router} />
+      <CartProvider>
+        <RouterProvider router={router} />
+      </CartProvider>
     </AuthProvider>
   );
 }

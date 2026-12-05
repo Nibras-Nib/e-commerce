@@ -8,6 +8,7 @@ import { ProductGallery } from '@/features/catalog/product-gallery';
 import { ProductNotFound } from '@/features/catalog/product-not-found';
 import { ProductPurchase } from '@/features/catalog/product-purchase';
 import { useProduct } from '@/features/catalog/use-product';
+import { useCart } from '@/features/cart/use-cart';
 
 const PAGE = 'mx-auto max-w-7xl px-4 pt-8 pb-20 sm:px-6 md:pt-12 lg:px-8';
 const COLUMNS = 'grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14';
@@ -15,6 +16,7 @@ const COLUMNS = 'grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14
 export function ProductDetailPage(): JSX.Element {
   const { slug = '' } = useParams();
   const state = useProduct(slug);
+  const { add } = useCart();
 
   if (state.status === 'not-found') return <ProductNotFound />;
 
@@ -68,7 +70,11 @@ export function ProductDetailPage(): JSX.Element {
             {product.name}
           </h1>
 
-          <ProductPurchase key={product.id} product={product} />
+          <ProductPurchase
+            key={product.id}
+            product={product}
+            onAddToCart={(variantId) => add(variantId, 1)}
+          />
 
           {product.description && (
             <section aria-labelledby="description-heading" className="border-t border-border pt-6">

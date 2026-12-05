@@ -1,30 +1,34 @@
 import type { NextFunction, Request, Response } from 'express';
 
 import { AUTH_COOKIE } from '../lib/auth-cookie.js';
+import { readCookie } from '../lib/cookies.js';
 import { UnauthorizedError } from '../lib/errors.js';
 import { verifyAuthToken } from '../lib/jwt.js';
 import { findUserAuthState } from '../models/user-model.js';
 
-function readCookie(req: Request, name: string): string | undefined {
-  // cookie-parser types cookies as `any`; treat the value as unknown and narrow it.
-  const value: unknown = req.cookies?.[name];
-  return typeof value === 'string' && value.length > 0 ? value : undefined;
-}
+type AuthenticatedUser = NonNullable<Request['user']>;
 
 /**
- * Verifies the auth cookie, loads the user and checks the token version.
- * The role comes from the database on every request, never from the token.
+ * Verifies the auth cookie, loads the user and checks the token version. Returns null for a
+ * missing, invalid, expired or revoked token. The role comes from the database, never the token.
  */
-export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+export async function authenticate(req: Request): Promise<AuthenticatedUser | null> {
   const token = readCookie(req, AUTH_COOKIE);
-  if (!token) throw new UnauthorizedError();
+  if (!token) return null;
 
   const payload = await verifyAuthToken(token);
-  if (!payload) throw new UnauthorizedError();
+  if (!payload) return null;
 
   const user = await findUserAuthState(payload.sub);
-  if (!user || user.tokenVersion !== payload.ver) throw new UnauthorizedError();
+  if (!user || user.tokenVersion !== payload.ver) return null;
 
-  req.user = { id: user.id, role: user.role };
+  return { id: user.id, role: user.role };
+}
+
+/** 401 unless the request carries a valid auth cookie; sets req.user. */
+export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  const user = await authenticate(req);
+  if (!user) throw new UnauthorizedError();
+  req.user = user;
   next();
 }

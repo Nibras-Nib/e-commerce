@@ -148,12 +148,12 @@ router.get('/api/v1/admin/orders', requireAuth, requireAdmin, adminOrderControll
 
 Guests can add to cart and place orders without an account. Their cart is identified by a **cart cookie**, separate from the auth cookie.
 
-| Concern  | Decision                                                                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Token    | 32 random bytes from `crypto.randomBytes`, base64url. Not a JWT: it carries no data, it is only a lookup key.                                                |
-| Storage  | Cookie `cart_token`: httpOnly, `Secure` (production), `SameSite=Lax`, `path: '/api'`. A **session cookie** (no `maxAge`): it lasts until the browser closes. |
-| Database | Only the **SHA-256 hash** is stored (`carts.guest_token_hash`), so a database leak doesn't expose usable cart cookies.                                       |
-| Created  | Lazily, on the first add-to-cart by a visitor with no auth cookie and no cart cookie. Browsing never creates carts.                                          |
+| Concern  | Decision                                                                                                                                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Token    | 32 random bytes from `crypto.randomBytes`, base64url. Not a JWT: it carries no data, it is only a lookup key.                                                                                                                                      |
+| Storage  | Cookie `cart_token`: httpOnly, `Secure` (production), `SameSite=Lax`, `path: '/api'`. A **session cookie** (no `maxAge`): it lasts until the browser closes.                                                                                       |
+| Database | Only the **SHA-256 hash** is stored (`carts.guest_token_hash`), so a database leak doesn't expose usable cart cookies.                                                                                                                             |
+| Created  | Lazily, on the first add-to-cart by a visitor with no auth cookie and no cart cookie. Browsing never creates carts. A cookie that points at a checked-out or abandoned cart gets a fresh token on the next add, since the hash is unique per cart. |
 
 ### `resolveCartOwner` middleware
 
@@ -173,7 +173,8 @@ If the request carries a cart cookie, the guest cart is merged into the user's a
 
 - An order placed by a guest has `userId = NULL` and the contact details from the form. The response shows the order's unique ID (`orderNumber`) and a summary.
 - **Guests cannot view or track past orders.** There is no guest order history and no lookup endpoint, so no order data is ever served without an account. Only signed-in customers get order history (`requireAuth`).
-- Placing an order is the main abuse target: fake orders cost support time and reserve stock. It is **rate-limited per IP and per phone number**, and the phone number is validated in the shared Zod schema (format and country rules **TBD**). Bot protection such as a CAPTCHA: **TBD**.
+- Placing an order clears the guest's cart cookie: the cart is now `CHECKED_OUT`, and the next add-to-cart starts a new guest cart.
+- Placing an order is the main abuse target: fake orders cost support time and reserve stock. It is **rate-limited**: 10 per hour per IP and 3 per hour per phone number. The phone number is validated in the shared Zod schema as a Bangladeshi mobile number, normalized to `01XXXXXXXXX` ([api.md](api.md)). Bot protection such as a CAPTCHA: **TBD**.
 - Order contact details are personal data: never log them, and only admins can read them back.
 
 ## Client
@@ -188,14 +189,14 @@ If the request carries a cart cookie, the guest cart is merged into the user's a
 - **XSS:** the token is httpOnly, so injected scripts can't read it. `helmet` sets security headers; a strict Content Security Policy is **TBD**.
 - **CSRF:** `SameSite=Lax` stops the browser from sending the cookie on cross-site `POST`, `PATCH` and `DELETE` requests. The API also accepts only `application/json` bodies, which a plain HTML form can't send. If the client and API ever end up on different sites, revisit this (a CSRF token would then be needed).
 - **CORS:** only `CLIENT_URL` is allowed, with `credentials: true` so the cookie is sent. Never combine `credentials: true` with a wildcard origin.
-- **Brute force and spam:** rate-limit `signup` and `login` per IP and per email, and `POST /api/v1/orders` per IP and per phone. Library: **`express-rate-limit`**. Signup and login: 10 requests per 15 minutes per IP (`server/src/middleware/rate-limit.ts`). Per-email and order limits: **TBD**.
+- **Brute force and spam:** rate-limit `signup` and `login` per IP and per email, and `POST /api/v1/orders` per IP and per phone. Library: **`express-rate-limit`**. Signup and login: 10 requests per 15 minutes per IP. Orders: 10 per hour per IP and 3 per hour per phone (`server/src/middleware/rate-limit.ts`). Per-email limits: **TBD**.
 - **HTTPS:** required in production; the cookie is `Secure` there.
 - **Logging:** never log passwords, password hashes, tokens or the `Cookie` header.
 
 ## Not yet decided
 
-- Per-email login limits and the order-form rate limits.
+- Per-email login limits.
 - Whether to move to short-lived access tokens plus rotating refresh tokens (needs a `refresh_tokens` table). The current design is a single token with a 7-day lifetime, revoked via `tokenVersion`.
 - Password reset and email verification flows.
-- Phone format rules and bot protection on the order form.
+- Bot protection on the order form.
 - Content Security Policy.

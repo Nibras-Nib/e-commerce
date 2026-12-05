@@ -20,6 +20,7 @@ jest.unstable_mockModule('../models/user-model.js', () => ({
   findUserWithCredentialsByEmail,
   findUserAuthState: jest.fn(),
 }));
+jest.unstable_mockModule('./cart-service.js', () => ({ mergeGuestCart: jest.fn() }));
 jest.unstable_mockModule('../lib/jwt.js', () => ({ signAuthToken, verifyAuthToken: jest.fn() }));
 jest.unstable_mockModule('bcryptjs', () => ({
   default: { hash, compare, hashSync: (): string => DUMMY_PASSWORD_HASH },
