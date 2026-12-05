@@ -89,7 +89,7 @@ export function ProductCard({ product, className }: ProductCardProps): JSX.Eleme
 
 ## Storefront layouts
 
-The storefront shell (`components/layout/`) is a header (logo, navigation, search, account, cart button), the page content in a centered container, and a footer. Container: `mx-auto max-w-7xl px-4 sm:px-6 lg:px-8`. Header is **static** (not sticky): wordmark centered, a Shop link and a cart icon. The cart icon carries a velvet count badge (units in the cart, from the server's `itemCount`) and an `aria-label` such as "Cart, 3 items". Routes render inside `components/layout/storefront-layout.tsx`.
+The storefront shell (`components/layout/`) is a header (logo, navigation, search, account, cart button), the page content in a centered container, and a footer. Container: `mx-auto max-w-7xl px-4 sm:px-6 lg:px-8`. Header is **static** (not sticky): wordmark centered, **Shop** and **My orders** on the left, the account menu and cart icon on the right. The cart icon carries a velvet count badge (units in the cart, from the server's `itemCount`) and an `aria-label` such as "Cart, 3 items". Routes render inside `components/layout/storefront-layout.tsx`.
 
 ### Home page
 
@@ -147,8 +147,32 @@ Payment is **cash on delivery** only for now, so there is no payment step: the c
 ### Guest orders after checkout
 
 - Guests **can't track or reopen past orders**: there is no order lookup page and no guest order history. The confirmation view is the only time a guest sees the order, so it shows the order ID prominently and suggests noting it down.
-- The confirmation can invite guests to create an account so future orders appear in an order history. Wording and placement: **TBD**.
-- Signed-in customers find all their orders in their account's order history.
+- The confirmation invites guests to create an account, below **Keep shopping**: "Create an account to see your future orders in one place." An order placed as a guest is not attached to an account created later.
+- Signed-in customers find all their orders under **My orders**. Their confirmation has a **Track this order** button that opens the order.
+
+### My orders (signed-in customers)
+
+- **Header button.** Signed in, **My orders** is a link to `/orders`, underlined when active, like **Shop**. Below `sm` it's a `Package` icon with an `aria-label`. For a guest, or while the session is being checked, it's shown **disabled** (muted, `aria-disabled`, not a link) in a focusable span. A tooltip on hover or keyboard focus reads "Sign in or create an account to track your orders." (shadcn `Tooltip`).
+- **Route guard.** `/orders` and `/orders/:orderNumber` render only for signed-in users (`features/orders/require-signed-in.tsx`). A guest is sent to `/login?redirect=…` and comes back afterwards. This is display only: the API's `requireAuth` protects the data.
+- **List** (`/orders`, newest first):
+  - A hairline-divided list. Each row links to the order and shows "Order 1042", the date ("5 Dec 2026"), the piece count, the payment method, the total and a status pill.
+  - 10 per page, with **Newer** / **Older** and "Page N of M".
+  - Empty state: "You haven't placed an order yet." with **Browse jewelry**.
+- **Detail** (`/orders/:orderNumber`):
+  - **Back to my orders**, then the order number and status pill, and the date placed.
+  - A four-step progress bar: Placed → Confirmed → On the way → Delivered. Cancelled orders show a short note instead.
+  - The items, with thumbnail and product link only while the piece is still for sale, then the delivery details.
+  - A velvet panel with subtotal, delivery, payment method, payment status (with the paid date once paid) and total.
+  - An unknown number, or one from another account, shows "We couldn't find that order."
+- **Customer wording for statuses** (`features/orders/order-labels.ts`):
+  - Order: Awaiting confirmation, Confirmed, On the way, Delivered, Cancelled (and Paid, for future online payments).
+  - Payment: Not paid yet, Paid, Payment failed, Refunded. Method: Cash on delivery.
+- **Storefront status colors.**
+  - Awaiting confirmation: a gold-deep outline.
+  - Confirmed and On the way: a velvet outline.
+  - Delivered: filled velvet with gold-soft text.
+  - Cancelled: muted, struck through.
+- **Cart page link.** Signed-in users see **View my orders** in the cart page's heading row, in the cart, empty and confirmation states. Guests don't see it.
 
 ## Admin layouts
 
@@ -260,7 +284,7 @@ A summary of the TBDs above, to settle before building the relevant screens:
 
 - Form library; data table library; charts.
 - Dark mode for the storefront and/or admin.
-- Status colors and sale-price color.
+- Admin status colors and sale-price color (storefront order status colors are set under My orders).
 - Remaining type roles (product detail name, body sizes).
 - Container width, side padding, section and grid spacing.
 - Cart drawer side and auto-open on add (the drawer isn't built yet).

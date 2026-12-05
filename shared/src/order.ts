@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { paginated } from './api.js';
+
 export const orderStatusSchema = z.enum([
   'PENDING',
   'PAID',
@@ -88,3 +90,79 @@ export const placedOrderSchema = z.object({
   totalCents: z.number().int(),
 });
 export type PlacedOrder = z.infer<typeof placedOrderSchema>;
+
+export const paymentStatusSchema = z.enum(['PENDING', 'PAID', 'FAILED', 'REFUNDED']);
+export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
+
+export const ORDER_PAGE_SIZE_DEFAULT = 10;
+export const ORDER_PAGE_SIZE_MAX = 48;
+
+/** Query string of `GET /api/v1/orders`. Values arrive as strings, so numbers are coerced. */
+export const orderListQuerySchema = z.object({
+  page: z.coerce.number<string | number>().int().min(1).default(1),
+  pageSize: z.coerce
+    .number<string | number>()
+    .int()
+    .min(1)
+    .max(ORDER_PAGE_SIZE_MAX)
+    .default(ORDER_PAGE_SIZE_DEFAULT),
+});
+export type OrderListQuery = z.infer<typeof orderListQuerySchema>;
+export type OrderListQueryInput = z.input<typeof orderListQuerySchema>;
+
+/** Route params of `GET /api/v1/orders/:orderNumber`. Customers see orders by number, not id. */
+export const orderNumberParamsSchema = z.object({
+  orderNumber: z.coerce
+    .number<string | number>({ error: 'Invalid order number' })
+    .int('Invalid order number')
+    .min(1, 'Invalid order number'),
+});
+export type OrderNumberParams = z.infer<typeof orderNumberParamsSchema>;
+
+/** One row of the customer's order history. */
+export const orderSummarySchema = z.object({
+  orderNumber: z.number().int(),
+  createdAt: z.iso.datetime(),
+  status: orderStatusSchema,
+  paymentMethod: paymentMethodSchema,
+  paymentStatus: paymentStatusSchema,
+  totalCents: z.number().int(),
+  /** Units across all lines. */
+  itemCount: z.number().int(),
+});
+export type OrderSummary = z.infer<typeof orderSummarySchema>;
+
+export const orderListSchema = paginated(orderSummarySchema);
+export type OrderList = z.infer<typeof orderListSchema>;
+
+export const orderDetailItemSchema = z.object({
+  productName: z.string(),
+  size: z.string(),
+  unitPriceCents: z.number().int(),
+  quantity: z.number().int(),
+  lineTotalCents: z.number().int(),
+  /** Set only while the piece is still for sale, so the line can link back to it. */
+  productSlug: z.string().nullable(),
+  imageUrl: z.string().nullable(),
+});
+export type OrderDetailItem = z.infer<typeof orderDetailItemSchema>;
+
+/** One of the customer's own orders. The internal support note is never included. */
+export const orderDetailSchema = z.object({
+  orderNumber: z.number().int(),
+  createdAt: z.iso.datetime(),
+  status: orderStatusSchema,
+  paymentMethod: paymentMethodSchema,
+  paymentStatus: paymentStatusSchema,
+  paidAt: z.iso.datetime().nullable(),
+  contactName: z.string(),
+  contactPhone: z.string(),
+  contactEmail: z.string().nullable(),
+  shippingAddress: z.string(),
+  customerNote: z.string().nullable(),
+  items: z.array(orderDetailItemSchema),
+  subtotalCents: z.number().int(),
+  shippingCents: z.number().int(),
+  totalCents: z.number().int(),
+});
+export type OrderDetail = z.infer<typeof orderDetailSchema>;

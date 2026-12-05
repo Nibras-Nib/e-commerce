@@ -182,11 +182,11 @@ type CartLine = {
 
 ### Orders (customer and guest)
 
-| Method & path            | Access     | Success | Notes                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------ | ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/v1/orders`    | Cart owner | `201`   | Places an order from the active cart. Body: `{ name, phone, email?, address, note?, paymentMethod? }` (`paymentMethod` defaults to `COD`; `SSLCOMMERZ` returns `400 PAYMENT_METHOD_UNAVAILABLE` until built, see [payments.md](payments.md)). Runs the checkout transaction in [database.md](database.md). Rate-limited per IP and phone |
-| `GET /api/v1/orders`     | Customer   | `200`   | The caller's own orders, newest first, paginated                                                                                                                                                                                                                                                                                         |
-| `GET /api/v1/orders/:id` | Customer   | `200`   | One of the caller's orders. Someone else's or missing: `404`                                                                                                                                                                                                                                                                             |
+| Method & path                     | Access     | Success | Notes                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------- | ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/orders`             | Cart owner | `201`   | Places an order from the active cart. Body: `{ name, phone, email?, address, note?, paymentMethod? }` (`paymentMethod` defaults to `COD`; `SSLCOMMERZ` returns `400 PAYMENT_METHOD_UNAVAILABLE` until built, see [payments.md](payments.md)). Runs the checkout transaction in [database.md](database.md). Rate-limited per IP and phone |
+| `GET /api/v1/orders`              | Customer   | `200`   | The caller's own orders, newest first, paginated (`orderListQuerySchema`: `page`, `pageSize` default 10, max 48). Items are `OrderSummary`                                                                                                                                                                                               |
+| `GET /api/v1/orders/:orderNumber` | Customer   | `200`   | One of the caller's orders, as `OrderDetail`. Someone else's or missing: `404`. A number that isn't a positive integer: `400` (`params.orderNumber`)                                                                                                                                                                                     |
 
 Customers and guests can't change or cancel an order through the API; they contact support. Guests can't list or reopen orders: the `POST` response is the only time they see the order.
 
@@ -202,7 +202,16 @@ Customers and guests can't change or cancel an order through the API; they conta
 - **Response** (`201`, `placedOrderSchema`): `{ orderNumber, status, paymentMethod, contactPhone, items: [{ productName, size, unitPriceCents, quantity }], subtotalCents, shippingCents, totalCents }`.
 - A guest's cart cookie is cleared in the response, so their next add-to-cart starts a new cart.
 
-`GET /api/v1/orders` and `GET /api/v1/orders/:id` are not built yet.
+Order history (`requireAuth`; a guest gets `401`). Both queries put `userId` from `req.user` in the `where`, so a customer only ever sees their own orders. Orders are addressed by `orderNumber`, the number customers quote on calls. Guest orders have no `userId` and never appear in any history.
+
+- **`OrderSummary`:** `{ orderNumber, createdAt, status, paymentMethod, paymentStatus, totalCents, itemCount }`. A page past the end returns `items: []`.
+- **`OrderDetail`:**
+  - Order: `{ orderNumber, createdAt, status, paymentMethod, paymentStatus, paidAt | null }`.
+  - Contact: `{ contactName, contactPhone, contactEmail | null, shippingAddress, customerNote | null }`.
+  - Items: `[{ productName, size, unitPriceCents, quantity, lineTotalCents, productSlug | null, imageUrl | null }]`. Name, size and price are the checkout snapshot. `productSlug` and `imageUrl` are set only while the piece is still for sale.
+  - Totals: `{ subtotalCents, shippingCents, totalCents }`.
+- **`supportNote` is never returned** to customers; it's internal to support.
+- Admins see only their own orders here. All orders are under `/api/v1/admin/orders`.
 
 ### Admin: products (`/api/v1/admin/products`)
 

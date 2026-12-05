@@ -1,10 +1,22 @@
-import type { PlacedOrder, PlaceOrderBody } from '@ecommerce/shared';
+import type {
+  OrderDetail,
+  OrderList,
+  OrderListQuery,
+  OrderSummary,
+  PlacedOrder,
+  PlaceOrderBody,
+} from '@ecommerce/shared';
 
-import { BadRequestError, ConflictError } from '../lib/errors.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { findActiveCart, setCartStatus } from '../models/cart-model.js';
-import { createOrderWithItems, decrementStockIfAvailable } from '../models/order-model.js';
-import type { NewOrder } from '../models/order-model.js';
+import {
+  createOrderWithItems,
+  decrementStockIfAvailable,
+  findOrderForUser,
+  listOrdersForUser,
+} from '../models/order-model.js';
+import type { NewOrder, OrderDetailRow, OrderSummaryRow } from '../models/order-model.js';
 import type { CartOwner } from '../types/cart-owner.js';
 
 /** No shipping rules yet: delivery is free until they exist (docs/database.md). */
@@ -77,4 +89,73 @@ export async function placeOrder(
     await setCartStatus(cart.id, 'CHECKED_OUT', tx);
     return order;
   });
+}
+
+export function toOrderSummary(row: OrderSummaryRow): OrderSummary {
+  return {
+    orderNumber: row.orderNumber,
+    createdAt: row.createdAt.toISOString(),
+    status: row.status,
+    paymentMethod: row.paymentMethod,
+    paymentStatus: row.paymentStatus,
+    totalCents: row.totalCents,
+    itemCount: row.items.reduce((sum, item) => sum + item.quantity, 0),
+  };
+}
+
+/**
+ * Maps an order to what its owner sees. Lines keep their checkout snapshot; a link and image
+ * are added only while the piece is still for sale. The support note is never selected.
+ */
+export function toOrderDetail(row: OrderDetailRow): OrderDetail {
+  return {
+    orderNumber: row.orderNumber,
+    createdAt: row.createdAt.toISOString(),
+    status: row.status,
+    paymentMethod: row.paymentMethod,
+    paymentStatus: row.paymentStatus,
+    paidAt: row.paidAt?.toISOString() ?? null,
+    contactName: row.contactName,
+    contactPhone: row.contactPhone,
+    contactEmail: row.contactEmail,
+    shippingAddress: row.shippingAddress,
+    customerNote: row.customerNote,
+    items: row.items.map((item) => {
+      const product = item.variant?.product;
+      const forSale = product?.isActive === true;
+      return {
+        productName: item.productName,
+        size: item.size,
+        unitPriceCents: item.unitPriceCents,
+        quantity: item.quantity,
+        lineTotalCents: item.unitPriceCents * item.quantity,
+        productSlug: forSale ? product.slug : null,
+        imageUrl: forSale ? (product.images[0]?.url ?? null) : null,
+      };
+    }),
+    subtotalCents: row.subtotalCents,
+    shippingCents: row.shippingCents,
+    totalCents: row.totalCents,
+  };
+}
+
+/** The signed-in customer's orders, newest first. A page past the end is an empty list. */
+export async function listMyOrders(userId: string, query: OrderListQuery): Promise<OrderList> {
+  const { rows, total } = await listOrdersForUser(userId, {
+    skip: (query.page - 1) * query.pageSize,
+    take: query.pageSize,
+  });
+  return {
+    items: rows.map(toOrderSummary),
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+  };
+}
+
+/** One of the customer's own orders. Missing and someone else's get the same 404. */
+export async function getMyOrder(userId: string, orderNumber: number): Promise<OrderDetail> {
+  const row = await findOrderForUser(userId, orderNumber);
+  if (!row) throw new NotFoundError("We couldn't find that order.");
+  return toOrderDetail(row);
 }
